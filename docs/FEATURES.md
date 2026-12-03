@@ -1,4 +1,4 @@
-# 功能覆盖（v2.3）
+# 功能覆盖（v2.3.1）
 
 沿用原功能编号，语义变化明确标出。验证摘要见 `VERIFY.md`；原始实验记录留在本地。
 
@@ -25,6 +25,7 @@
 | F19 | 正式录音与试录互斥，跨 SW 重启锁 | background storage.session + documentId | 重启/错误令牌/页面消失/录制中设置拒绝；控制层模拟测试，见 VERIFY |
 | F20 | 可选持续无声自动停止并保存 | silence + engine + background + popup | 20 分钟边界、双路有声重置、失效不误停、最后片提交及下载失败保留 |
 | F21 | 扩展管理页与工具栏图标 | manifest + icons | PNG 实际尺寸与声明一致 |
+| F22 | 设置主次、明确关闭对象、核验前引导与键盘焦点恢复 | microphone-settings + recorder | 真实页面和模拟扩展状态回归；清理保护、焦点恢复及不抢焦点通过 |
 
 ## 边界
 

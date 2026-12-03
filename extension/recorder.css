@@ -78,9 +78,26 @@
 }
 .cleanup span {
   font-size: 13px;
+  width: 100%;
 }
 .cleanup .utility {
   width: 180px;
+}
+.recovery-help {
+  border: 0;
+  max-width: 520px;
+  color: var(--secondary);
+  font-size: 13px;
+}
+.recovery-help p {
+  margin: 0 0 12px;
+}
+.recovery-help summary {
+  display: list-item;
+  list-style: revert;
+}
+.recovery-help summary::-webkit-details-marker {
+  display: inline;
 }
 .recording .filename {
   font-size: 11px;

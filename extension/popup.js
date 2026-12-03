@@ -42,7 +42,7 @@ function paint() {
   );
   $('silence-status').hidden = !active || !state.silenceStopMinutes || state.phase === 'stopping';
   $('silence-status').textContent = state.silenceMonitoring
-    ? '无声停录 · ' + duration(state.silenceRemainingMs)
+    ? '距自动停止 ' + duration(state.silenceRemainingMs)
     : '无声停录 · 电平待确认';
   $('microphone-source').hidden = !$('microphone').checked;
   $('microphone-source').textContent =

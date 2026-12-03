@@ -2,6 +2,7 @@
 /*
 !/.gitignore
 !/README.md
+!/CHANGELOG.md
 !/LICENSE
 !/package.json
 !/package-lock.json
@@ -17,6 +18,8 @@
 !/tests/engine.test.mjs
 !/tests/background.test.mjs
 !/tests/assets.test.mjs
+!/tests/browser-ui.mjs
+!/tests/browser-helpers.mjs
 !/extension/
 /extension/*
 !/extension/README.md

@@ -4,6 +4,7 @@ let loading = false,
   last = '',
   pending = new Set(),
   confirmId = null,
+  cleanupId = null,
   selectedId = null,
   proof = null;
 function element(tag, text, className) {
@@ -18,11 +19,36 @@ function button(label, callback, disabled = false) {
   node.addEventListener('click', callback);
   return node;
 }
+function focusedAction() {
+  const focused = document.activeElement;
+  const row = focused?.closest('.recording');
+  if (!row || !focused.matches('button, summary')) return null;
+  return {
+    id: row.dataset.id,
+    index: [...row.querySelectorAll('button, summary')].indexOf(focused),
+  };
+}
+function restoreAction(focus) {
+  if (!focus) return;
+  const target = document
+    .querySelector('.recording[data-id="' + CSS.escape(focus.id) + '"]')
+    ?.querySelectorAll('button, summary')[focus.index];
+  if (target && !target.disabled) target.focus({ preventScroll: true });
+}
+async function closeCleanup() {
+  const focus = { id: selectedId, index: 2 };
+  cleanupId = confirmId = selectedId = proof = null;
+  last = '';
+  await refresh();
+  if (document.activeElement === document.body) restoreAction(focus);
+}
 function render(items) {
-  const focused = document.activeElement,
-    focusedRow = focused?.closest('.recording');
-  const focusId = focusedRow?.dataset.id,
-    focusIndex = focusedRow ? [...focusedRow.querySelectorAll('button')].indexOf(focused) : -1;
+  const focus = focusedAction();
+  const expanded = new Set(
+    [...document.querySelectorAll('.recovery-help[open]')].map(
+      (node) => node.closest('.recording').dataset.id,
+    ),
+  );
   const fragment = document.createDocumentFragment();
   for (const session of items) {
     const row = element('article', null, 'recording');
@@ -66,24 +92,38 @@ function render(items) {
               selectedId = session.id;
               proof = null;
               confirmId = null;
-              $('saved-file').value = '';
-              $('saved-file').click();
+              cleanupId = session.id;
+              refresh();
             },
             working,
           ),
         );
     }
     row.append(actions);
+    if (cleanupId === session.id) {
+      const cleanup = element('div', null, 'cleanup'),
+        choices = element('div', null, 'utility');
+      cleanup.append(element('span', '选择已保存的原始录音，核对后清理本地备份。'));
+      choices.append(
+        button(
+          '选择',
+          () => {
+            $('saved-file').value = '';
+            $('saved-file').click();
+          },
+          working,
+        ),
+        button('取消', closeCleanup, working),
+      );
+      cleanup.append(choices);
+      row.append(cleanup);
+    }
     if (confirmId === session.id) {
       const cleanup = element('div', null, 'cleanup'),
         choices = element('div', null, 'utility');
-      cleanup.append(element('span', '成品内容吻合，清理备份？'));
+      cleanup.append(element('span', '文件内容吻合。清理本地备份，已保存的文件会保留。'));
       choices.append(
-        button('保留', () => {
-          confirmId = null;
-          last = '';
-          refresh();
-        }),
+        button('保留', closeCleanup, working),
         button(
           '清理',
           () => {
@@ -97,25 +137,41 @@ function render(items) {
       row.append(cleanup);
     }
     const issue = friendlyIssue(session.exportError || session.issue);
-    if (issue) row.append(element('p', issue, 'issue'));
+    if (!active && !session.bytes && session.state === 'failed') {
+      row.append(element('p', '本次没有可恢复的录音', 'issue'));
+      const help = element('details', null, 'recovery-help');
+      help.open = expanded.has(session.id);
+      help.append(element('summary', '检查'));
+      help.append(
+        element(
+          'p',
+          session.microphone
+            ? '回到房间检查声音，并确认麦克风设备。重新短录后回听。'
+            : '回到房间确认网页正在播放声音。重新短录后回听。',
+        ),
+      );
+      if (session.microphone) {
+        const controls = element('div', null, 'utility');
+        controls.append(button('麦克风', () => operate('open-microphone', session.id)));
+        help.append(controls);
+      }
+      if (issue) help.append(element('p', issue, 'detail-note'));
+      row.append(help);
+    } else if (issue) row.append(element('p', issue, 'issue'));
     row.append(element('p', session.name, 'filename'));
     fragment.append(row);
   }
   $('recordings').replaceChildren(fragment);
   $('empty').hidden = items.length > 0;
   $('empty').textContent = '暂无录音';
-  if (focusId && focusIndex >= 0)
-    document
-      .querySelector('.recording[data-id="' + CSS.escape(focusId) + '"]')
-      ?.querySelectorAll('button')
-      [focusIndex]?.focus({ preventScroll: true });
+  restoreAction(focus);
 }
 async function refresh() {
   if (loading) return;
   loading = true;
   try {
     const items = await request('library'),
-      key = JSON.stringify([items, [...pending], confirmId]);
+      key = JSON.stringify([items, [...pending], confirmId, cleanupId]);
     if (key !== last) {
       render(items);
       last = key;
@@ -130,6 +186,14 @@ async function refresh() {
 }
 async function operate(type, sessionId) {
   if (pending.has(sessionId)) return;
+  const focus = focusedAction();
+  let moved = false;
+  const movedFocus = () => {
+    moved = true;
+  };
+  // 禁用按钮会暂时失去焦点；只在用户没有转向其他操作时恢复。
+  const events = ['pointerdown', 'keydown', 'focusin'];
+  for (const event of events) document.addEventListener(event, movedFocus);
   pending.add(sessionId);
   $('notice').hidden = true;
   await refresh();
@@ -141,6 +205,8 @@ async function operate(type, sessionId) {
   } finally {
     pending.delete(sessionId);
     await refresh();
+    for (const event of events) document.removeEventListener(event, movedFocus);
+    if (!moved && document.activeElement === document.body) restoreAction(focus);
   }
 }
 $('refresh').addEventListener('click', () => {
@@ -157,10 +223,14 @@ $('saved-file').addEventListener('change', async () => {
   $('notice').hidden = false;
   await refresh();
   try {
-    proof = await verifySavedFile(id, file);
+    const verified = await verifySavedFile(id, file);
+    if (selectedId !== id) return;
+    proof = verified;
+    cleanupId = null;
     confirmId = id;
     $('notice').hidden = true;
   } catch (error) {
+    if (selectedId !== id) return;
     proof = null;
     $('notice').textContent = error.message;
   } finally {

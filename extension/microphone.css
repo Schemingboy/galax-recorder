@@ -77,3 +77,43 @@ select:disabled {
 .detail-note {
   font-size: 13px;
 }
+.settings-actions .primary-action:not(:disabled) {
+  background: var(--ok);
+  border-color: var(--ok);
+  color: var(--paper);
+  font-weight: 600;
+}
+.settings-actions .primary-action:not(:disabled):hover {
+  filter: brightness(0.92);
+}
+.settings-actions {
+  margin-bottom: 16px;
+}
+.settings-help {
+  margin-top: 20px;
+}
+#processing-details {
+  border-top: 0;
+  margin-top: 8px;
+}
+#processing-details p {
+  margin-top: 0;
+}
+#default-note {
+  margin: -8px 0 16px;
+}
+#processing-details summary,
+.settings-help summary {
+  display: list-item;
+  list-style: revert;
+}
+#processing-details summary::-webkit-details-marker,
+.settings-help summary::-webkit-details-marker {
+  display: inline;
+}
+.notice[data-tone='success'] {
+  color: var(--ok);
+}
+.notice[data-tone='info'] {
+  color: var(--secondary);
+}

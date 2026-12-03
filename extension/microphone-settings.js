@@ -19,7 +19,8 @@ function paint() {
   $('device').disabled = locked || permission !== 'granted';
   $('auto-gain').disabled = locked;
   $('authorize').disabled = locked || (permission === 'granted' && $('device').value === choose);
-  $('authorize').textContent = permission === 'granted' ? '保存并开启' : '授权';
+  $('authorize').textContent = permission === 'granted' ? '保存并开启' : '允许使用麦克风';
+  $('default-note').hidden = permission !== 'granted' || $('device').value !== '';
   $('disable').disabled = locked || !snapshot?.microphone;
   $('preview').disabled =
     active || (busy && !finishPreview) || permission !== 'granted' || $('device').value === choose;
@@ -63,8 +64,9 @@ async function refresh() {
   }
   paint();
 }
-function notice(message) {
+function notice(message, tone = 'error') {
   $('notice').textContent = message;
+  $('notice').dataset.tone = tone;
   $('notice').hidden = !message;
 }
 function clearPlayback() {
@@ -80,7 +82,7 @@ function showInfo(input) {
   const state = (value) => (value === true ? '开启' : value === false ? '关闭' : '浏览器未报告');
   $('processing').textContent =
     `降噪：${state(input.noiseSuppression)} · 回声消除：${state(input.echoCancellation)} · 自动增益：${state(input.autoGainControl)}`;
-  $('actual').hidden = $('processing').hidden = false;
+  $('actual').hidden = $('processing').hidden = $('processing-details').hidden = false;
 }
 function releaseMedia() {
   clearTimeout(timer);
@@ -133,7 +135,7 @@ async function withMicrophone(fn) {
 $('authorize').addEventListener('click', () =>
   withMicrophone(async () => {
     if ($('device').value === choose) {
-      notice('已授权，请选择耳机麦克风，再保存或试录。');
+      notice('已授权，请选择耳机麦克风，再保存或试录。', 'success');
       return;
     }
     const info = microphoneInfo(stream),
@@ -146,7 +148,7 @@ $('authorize').addEventListener('click', () =>
       autoGainControl: $('auto-gain').checked,
       token: lease,
     });
-    notice('已保存，下次录制使用这些设置。');
+    notice('已保存，下次录制使用这些设置。', 'success');
   }),
 );
 $('preview').addEventListener('click', () => {
@@ -232,15 +234,15 @@ $('preview').addEventListener('click', () => {
     previewUrl = URL.createObjectURL(blob);
     $('playback').src = previewUrl;
     $('playback').hidden = false;
-    $('preview-status').textContent = '试录完成 · 麦克风已释放';
+    $('preview-status').textContent = '试录完成';
   });
 });
 for (const id of ['device', 'auto-gain'])
   $(id).addEventListener('change', () => {
     clearPlayback();
-    $('actual').hidden = $('processing').hidden = true;
+    $('actual').hidden = $('processing').hidden = $('processing-details').hidden = true;
     $('preview-status').textContent = '先安静 3 秒，再说一句话。';
-    notice('设置尚未保存，可先试录。');
+    notice('设置尚未保存，可先试录。', 'info');
     paint();
   });
 $('disable').addEventListener('click', async () => {
@@ -250,7 +252,7 @@ $('disable').addEventListener('click', async () => {
   try {
     await request('microphone', { on: false });
     clearPlayback();
-    notice('已关闭我的声音。');
+    notice('已关闭我的声音。', 'success');
   } catch (error) {
     notice(error.message);
   } finally {

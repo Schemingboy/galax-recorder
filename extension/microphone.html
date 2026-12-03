@@ -12,20 +12,21 @@
     <main>
       <header>
         <h1>我的声音<span>麦克风设置</span></h1>
+        <div class="utility"><button id="library">录音库</button></div>
       </header>
-      <p>选择耳机麦克风，和房间声音一起录制。选择会被记住，录音保存在本机。</p>
       <p>房间关麦不影响这里的录音。边听边录时建议戴耳机。</p>
       <label class="device"
         >麦克风<select id="device" aria-label="选择麦克风" disabled>
           <option value="__choose__">请选择麦克风</option>
         </select></label
       >
+      <p id="default-note" class="detail-note" hidden>
+        跟随系统默认设备，不跟随会议网页的麦克风选择。
+      </p>
       <label class="gain-option"
         ><input id="auto-gain" type="checkbox" checked disabled />自动调节麦克风音量</label
       >
-      <p class="detail-note">
-        底噪明显时，可关闭后用同一耳机再试录。下方显示浏览器实际生效的声音处理。
-      </p>
+      <p class="detail-note">底噪明显时，可关闭后用同一耳机重新试录。</p>
       <section id="preview-section" class="preview" aria-label="麦克风试录" hidden>
         <div class="utility"><button id="preview" disabled>试录 10 秒</button></div>
         <meter
@@ -38,17 +39,22 @@
         <p id="preview-status" role="status">先安静 3 秒，再说一句话。</p>
         <audio id="playback" aria-label="回听麦克风试录" controls hidden></audio>
         <p id="actual" hidden></p>
-        <p id="processing" class="detail-note" hidden></p>
+        <details id="processing-details" hidden>
+          <summary>声音处理详情</summary>
+          <p id="processing" class="detail-note" hidden></p>
+        </details>
       </section>
       <p id="status" role="status">读取权限</p>
-      <div class="utility">
-        <button id="authorize" disabled>授权</button><button id="disable" disabled>关闭</button
-        ><button id="library">录音库</button>
+      <div class="utility settings-actions">
+        <button id="authorize" class="primary-action" disabled>允许使用麦克风</button>
+        <button id="disable" disabled>关闭我的声音</button>
       </div>
       <p id="notice" class="notice" role="status" hidden></p>
-      <p class="detail-note">
-        试录满意后保存。试录只留在本页，结束后可回听，关闭页面即释放。「跟随系统默认」随系统变化，不跟随会议网页的选择。
-      </p>
+      <details class="settings-help">
+        <summary>使用说明</summary>
+        <p class="detail-note">试录满意后保存。选择会被记住，正式录音只保存在本机。</p>
+        <p class="detail-note">试录结束后可回听；关闭页面或重新试录后，上一段试录不会保留。</p>
+      </details>
     </main>
     <script type="module" src="microphone-settings.js"></script>
   </body>
