@@ -1,6 +1,7 @@
 # Only reviewed delivery files belong in Git. Packages are Release assets.
 /*
 !/.gitignore
+!/.gitattributes
 !/README.md
 !/CHANGELOG.md
 !/LICENSE
