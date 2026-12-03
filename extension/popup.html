@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>杜康坊录音机</title><link rel="stylesheet" href="popup.css"></head>
+<body>
+<main>
+  <header>
+    <svg class="brand" viewBox="0 0 28 28" fill="none" aria-hidden="true"><rect x="4" y="3" width="20" height="22" rx="6" stroke="currentColor" stroke-width="1.6"/><circle cx="14" cy="12" r="4" stroke="currentColor" stroke-width="1.6"/><path d="M10 20h8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    <h1>杜康坊<span>录音机</span></h1>
+    <span class="connection" id="connection"><i aria-hidden="true"></i><span id="connection-label">连接中</span></span>
+  </header>
+  <section class="transport" aria-label="录制控制">
+    <div class="state-line" role="status" aria-live="polite"><i id="state-dot" aria-hidden="true"></i><span id="status">读取状态</span></div>
+    <div id="elapsed" class="elapsed" role="timer" aria-label="录制时长">00:00:00</div>
+    <meter id="level" min="-100" max="0" low="-60" high="-6" optimum="-24" value="-100" aria-label="输入声音电平" title="输入声音电平"></meter>
+    <button id="record" class="record" disabled><span class="record-symbol" aria-hidden="true"></span><span id="record-label">录制</span></button>
+    <div class="toggles">
+      <label title="将本机麦克风与房间声音录进同一个文件；与网页的关麦按钮独立"><input id="microphone" type="checkbox" disabled><span>我的声音</span></label>
+      <label title="播放房间声音；不会回放自己的麦克风"><input id="monitor" type="checkbox" disabled><span>监听</span></label>
+    </div>
+    <button id="microphone-source" class="microphone-source" hidden></button>
+    <div id="inputs" class="input-levels" hidden>
+      <label><span>房间</span><meter id="room-level" min="-100" max="0" value="-100" aria-label="房间声音电平"></meter></label>
+      <label><span>我</span><meter id="microphone-level" min="-100" max="0" value="-100" aria-label="我的麦克风电平"></meter></label>
+    </div>
+  </section>
+  <p id="notice" class="notice" role="status" hidden></p>
+  <button id="file" class="file" title="打开录音库">
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 6h6l2 2h8v11H4V6Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+    <span id="file-label">录音库</span><span id="file-state"></span>
+  </button>
+  <details><summary>详情<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m7 8 3 3 3-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+    <dl><div><dt>来源</dt><dd id="source">—</dd></div><div><dt>已写入</dt><dd id="size">—</dd></div><div><dt>最近写入</dt><dd id="committed">—</dd></div><div><dt>声音电平</dt><dd id="db">—</dd></div></dl>
+    <div class="utility"><button id="refresh">刷新</button><button id="microphone-settings">麦克风</button></div>
+  </details>
+</main>
+<script type="module" src="popup.js"></script>
+</body></html>

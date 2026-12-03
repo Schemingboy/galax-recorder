@@ -1,0 +1,106 @@
+// Atomic, durable commits: an audio chunk and its ledger advance together.
+const DB_NAME = 'dukang-recordings-v2';
+let connection;
+export const ACTIVE_STATES = new Set(['starting', 'recording', 'stopping']);
+export function openStore() {
+  return connection ||= new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      db.createObjectStore('sessions', {keyPath:'id'});
+      db.createObjectStore('chunks', {keyPath:['sessionId','seq']});
+    };
+    request.onerror = () => { connection=null; reject(request.error); };
+    request.onblocked = () => { connection=null; reject(new Error('录音数据库升级被其他页面阻挡')); };
+    request.onsuccess = () => {
+      request.result.onversionchange = () => { request.result.close(); connection=null; };
+      resolve(request.result);
+    };
+  });
+}
+function transactionDone(tx) {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete=resolve;
+    tx.onabort=()=>reject(tx.error || new Error('录音写入事务已中止'));
+    tx.onerror=()=>{}; // onabort is the authoritative failure event.
+  });
+}
+const requestValue = request => new Promise((resolve,reject)=>{
+  request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+});
+function writeTransaction(db, stores) {
+  return db.transaction(stores, 'readwrite', {durability:'strict'});
+}
+export async function getSession(id) {
+  const db=await openStore();
+  return requestValue(db.transaction('sessions').objectStore('sessions').get(id));
+}
+export async function listSessions() {
+  const db=await openStore();
+  const items=await requestValue(db.transaction('sessions').objectStore('sessions').getAll());
+  return items.sort((a,b)=>b.startedAt-a.startedAt);
+}
+export async function createSession(session) {
+  const db=await openStore(), tx=writeTransaction(db,['sessions']);
+  const done=transactionDone(tx);
+  tx.objectStore('sessions').add(session);
+  await done; return session;
+}
+export async function updateSession(id, change) {
+  const db=await openStore(), tx=writeTransaction(db,['sessions']);
+  const done=transactionDone(tx);let result, failure;
+  const store=tx.objectStore('sessions'), read=store.get(id);
+  read.onsuccess=()=>{
+    try {
+      if(!read.result)throw new Error('找不到录音暂存');
+      result=typeof change==='function'?change(read.result):{...read.result,...change};
+      store.put(result);
+    } catch(error) { failure=error;tx.abort(); }
+  };
+  try {await done;}catch(error){throw failure||error;}
+  return result;
+}
+export async function appendChunk(id, seq, blob, capturedAt, timecode) {
+  if(!(blob instanceof Blob)||!blob.size||!Number.isSafeInteger(seq)||seq<0)throw new Error('无效的录音分片');
+  const db=await openStore(), tx=writeTransaction(db,['sessions','chunks']);
+  const done=transactionDone(tx);let result,failure;
+  const store=tx.objectStore('sessions'), read=store.get(id);
+  read.onsuccess=()=>{
+    try {
+      const session=read.result;
+      if(!session||!ACTIVE_STATES.has(session.state))throw new Error('会话已经结束，拒绝追加');
+      if(session.nextSeq!==seq)throw new Error(`分片顺序错误：需要 ${session.nextSeq}，收到 ${seq}`);
+      tx.objectStore('chunks').add({sessionId:id,seq,blob});
+      result={...session,nextSeq:seq+1,bytes:session.bytes+blob.size,lastCommittedAt:capturedAt,lastTimecode:timecode,updatedAt:Date.now()};
+      store.put(result);
+    }catch(error){failure=error;tx.abort();}
+  };
+  try{await done;}catch(error){throw failure||error;}
+  return result;
+}
+export async function getChunk(id, seq) {
+  const db=await openStore();
+  return requestValue(db.transaction('chunks').objectStore('chunks').get([id,seq]));
+}
+export async function recoverAbandoned() {
+  for(const session of await listSessions()) {
+    if(ACTIVE_STATES.has(session.state))await updateSession(session.id,{
+      state:'interrupted',endedAt:session.lastCommittedAt||session.startedAt,
+      issue:'录音进程中断；已提交的部分仍可导出',recoveredAt:Date.now(),
+    });
+  }
+}
+export async function removeSession(id) {
+  const db=await openStore(),tx=writeTransaction(db,['sessions','chunks']);
+  const done=transactionDone(tx);let failure;
+  const read=tx.objectStore('sessions').get(id);
+  read.onsuccess=()=>{
+    const session=read.result;
+    if(!session||ACTIVE_STATES.has(session.state)||session.exportState!=='complete'){
+      failure=new Error('只能清理已确认导出的非活动录音');tx.abort();return;
+    }
+    tx.objectStore('chunks').delete(IDBKeyRange.bound([id,0],[id,Number.MAX_SAFE_INTEGER]));
+    tx.objectStore('sessions').delete(id);
+  };
+  try{await done;}catch(error){throw failure||error;}
+}
