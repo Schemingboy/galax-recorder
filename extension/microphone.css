@@ -1,18 +1,79 @@
-body.library main { max-width:560px; font-size:14px; }
-main > p { line-height:1.8; color:var(--secondary); }
-.device { display:grid; gap:8px; margin:28px 0 18px; }
-select { width:100%; padding:10px 12px; color:var(--ink); background:var(--paper); border:1px solid var(--line); border-radius:7px; font:inherit; }
-#status { color:var(--secondary); }
-#status[data-enabled="true"] { color:var(--ok); }
-.gain-option { display:flex; align-items:center; gap:8px; min-height:36px; }
-.gain-option input { accent-color:var(--ok); width:16px; height:16px; }
-.preview { border-block:1px solid var(--line); padding:20px 0; margin:24px 0; }
-.preview .utility { max-width:180px; }
-.preview p { margin:10px 0 0; color:var(--secondary); font-size:12px; overflow-wrap:anywhere; }
-#preview-level { width:100%; height:8px; margin-top:16px; }
-#preview-level::-webkit-meter-bar { border:0; background:var(--surface); }
-#preview-level::-webkit-meter-optimum-value { background:var(--ok); }
-#playback { display:block; width:100%; margin-top:16px; }
-#actual { color:var(--ink); }
-select:disabled { color:var(--secondary); }
-.detail-note { font-size:13px; }
+body.library main {
+  max-width: 560px;
+  font-size: 14px;
+}
+main > p {
+  line-height: 1.8;
+  color: var(--secondary);
+}
+.device {
+  display: grid;
+  gap: 8px;
+  margin: 28px 0 18px;
+}
+select {
+  width: 100%;
+  padding: 10px 12px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font: inherit;
+}
+#status {
+  color: var(--secondary);
+}
+#status[data-enabled='true'] {
+  color: var(--ok);
+}
+.gain-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+.gain-option input {
+  accent-color: var(--ok);
+  width: 16px;
+  height: 16px;
+}
+.preview {
+  border-block: 1px solid var(--line);
+  padding: 20px 0;
+  margin: 24px 0;
+}
+.preview .utility {
+  max-width: 180px;
+}
+.preview p {
+  margin: 10px 0 0;
+  color: var(--secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+#preview-level {
+  width: 100%;
+  height: 8px;
+  margin-top: 16px;
+}
+#preview-level::-webkit-meter-bar {
+  border: 0;
+  background: var(--surface);
+}
+#preview-level::-webkit-meter-optimum-value {
+  background: var(--ok);
+}
+#playback {
+  display: block;
+  width: 100%;
+  margin-top: 16px;
+}
+#actual {
+  color: var(--ink);
+}
+select:disabled {
+  color: var(--secondary);
+}
+.detail-note {
+  font-size: 13px;
+}

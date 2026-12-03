@@ -1,4 +1,4 @@
-﻿<# v2 静态交付核验。真实采集与故障恢复须另跑浏览器测试，见 docs/VERIFY.md。 #>
+<# v2 静态交付核验。真实采集与故障恢复须另跑浏览器测试，见 docs/VERIFY.md。 #>
 param([string]$Root = (Split-Path -Parent $PSScriptRoot))
 $ErrorActionPreference = 'Stop'
 $Root = [IO.Path]::GetFullPath($Root)
@@ -9,7 +9,17 @@ function Check([bool]$ok, [string]$label) { $script:checks++; if (-not $ok) { $s
 $required = @('README.md','docs/ARCHITECTURE.md','docs/FEATURES.md','docs/VERIFY.md','extension/README.md','extension/INSTALL.md','extension/manifest.json','extension/background.js','extension/offscreen.html','extension/offscreen.js','extension/engine.js','extension/store.js','extension/exporter.js','extension/popup.html','extension/popup.css','extension/popup.js','extension/recorder.html','extension/recorder.css','extension/recorder.js','extension/verify-file.js','extension/ui.js','extension/microphone.js','extension/microphone.html','extension/microphone.css','extension/microphone-settings.js')
 foreach ($rel in $required) { Check (Test-Path -LiteralPath (Join-Path $Root $rel) -PathType Leaf) "missing: $rel" }
 Check ($manifest.manifest_version -eq 3) 'MV3 required'
-Check ($manifest.version -eq '2.2.0') 'version must match v2 delivery'
+$package = Get-Content -LiteralPath (Join-Path $Root 'package.json') -Raw | ConvertFrom-Json
+Check ($manifest.version -eq $package.version) 'manifest and package versions must match'
+foreach ($rel in @('LICENSE','package-lock.json','.prettierrc.json','.github/workflows/check.yml','tests/silence.test.mjs','tests/engine.test.mjs','tests/background.test.mjs','extension/sites.js','extension/silence.js','docs/MAINTAINING.md')) {
+    Check (Test-Path -LiteralPath (Join-Path $Root $rel) -PathType Leaf) "missing: $rel"
+}
+foreach ($size in @('16','32','48','128')) {
+    $iconPath = $manifest.icons.$size
+    Check ([bool]$iconPath) "missing manifest icon size: $size"
+    if ($iconPath) { Check (Test-Path -LiteralPath (Join-Path $Root "extension/$iconPath") -PathType Leaf) "missing icon: $iconPath" }
+}
+Check ([bool]$manifest.action.default_icon.'16' -and [bool]$manifest.action.default_icon.'32') 'toolbar icons required'
 Check ($manifest.minimum_chrome_version -eq '116') 'native offscreen capture needs Chromium 116+'
 Check ($manifest.background.type -eq 'module') 'worker must be a module'
 Check (-not $manifest.content_scripts) 'retired page injection must not be registered'

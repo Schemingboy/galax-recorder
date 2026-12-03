@@ -1,4 +1,4 @@
-# 功能覆盖（v2.2）
+# 功能覆盖（v2.3）
 
 沿用原功能编号，语义变化明确标出。验证摘要见 `VERIFY.md`；原始实验记录留在本地。
 
@@ -23,6 +23,8 @@
 | F17 | 明确选择并记住设备、录制面板显示实际输入 | microphone-settings + background + popup | 缺失设备拒绝、旧版默认重选、显式设备保留；见 VERIFY 的 v2.2 验证摘要 |
 | F18 | 10 秒本地试录、释放后回听、自动增益开关与实际处理状态 | microphone-settings + microphone | 拒绝授权、自动结束、断开、页面关闭晚到流释放及正常解码；见 VERIFY 的 v2.2 验证摘要 |
 | F19 | 正式录音与试录互斥，跨 SW 重启锁 | background storage.session + documentId | 重启/错误令牌/页面消失/录制中设置拒绝；控制层模拟测试，见 VERIFY |
+| F20 | 可选持续无声自动停止并保存 | silence + engine + background + popup | 20 分钟边界、双路有声重置、失效不误停、最后片提交及下载失败保留 |
+| F21 | 扩展管理页与工具栏图标 | manifest + icons | PNG 实际尺寸与声明一致 |
 
 ## 边界
 

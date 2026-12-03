@@ -1,4 +1,4 @@
-# 杜康坊录音机 v2.2.0
+# 杜康坊录音机 v2.3.0
 
 本目录可直接「加载已解压的扩展程序」。用法见 `INSTALL.md`。
 
@@ -13,6 +13,9 @@
 | `recorder.*` / `verify-file.js` | 录音库、重试、定位、成品核验后的备份清理 |
 | `microphone*` | 明确选择设备、10 秒本地试录、增益开关、实际处理状态与本人混录 |
 | `ui.js` | 共用状态文案、格式与请求封装 |
+| `sites.js` | 单一 HTTPS 站点策略 |
+| `silence.js` | 可选无声计时，检测失效时重置 |
+| `icons/` | 扩展管理页及工具栏图标 |
 
 权限：`activeTab / tabCapture / storage / downloads / offscreen / unlimitedStorage / power / scripting / tabs`。
 无站点 host 权限、无 content scripts；`scripting` 仅用于注销 v1 遗留动态注入。
