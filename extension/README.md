@@ -20,6 +20,6 @@
 权限：`activeTab / tabCapture / storage / downloads / offscreen / unlimitedStorage / power / scripting / tabs`。
 无站点 host 权限、无 content scripts；`scripting` 仅用于注销 v1 遗留动态注入。
 
-每 5 秒请求一片 WebM/Opus，目标 192 kbps；实际分片时间受浏览器调度影响，文件大小取决于输入。录制时请求保持系统唤醒，不能阻止主动休眠/合盖/关机。
+每 5 秒请求一片 WebM/Opus，目标 192 kbps；实际分片时间受浏览器调度影响，文件大小取决于输入。录制时请求防闲置睡眠，不能阻止主动睡眠、休眠和关机。合盖取决于系统设置；进入睡眠后无法继续录制，具体机型尚未实测。
 
 下载完成仍保留数据库备份；只有用户选择成品、内容核验通过并再次点击清理，才删除该条备份。不会自动轮转删除。

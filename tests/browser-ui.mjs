@@ -54,7 +54,7 @@ Object.defineProperty(navigator.permissions,'query',{value:async()=>({state:perm
 Object.defineProperty(navigator.mediaDevices,'enumerateDevices',{value:async()=>[{kind:'audioinput',deviceId:'headset',label:'耳机麦克风'}]});
 Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{const c=new AudioContext();contexts.push(c);await c.resume();const s=c.createMediaStreamDestination().stream;streams.push(s);const t=s.getAudioTracks()[0];Object.defineProperty(t,'label',{value:'耳机麦克风'});Object.defineProperty(t,'getSettings',{value:()=>({deviceId:'headset',noiseSuppression:true,echoCancellation:true,autoGainControl:true})});return s;}});
 window.chrome={tabs:{query:async()=>[{id:4,url:'https://galax.lonelyreader.com/room',title:'杜康坊'}]},runtime:{sendMessage:async m=>{calls.push(m);
- if(m.type==='status')return{ok:true,data:snapshot};if(m.type==='library')return{ok:true,data:items};
+ if(m.type==='status')return{ok:true,data:m.target==='offscreen'?snapshot.state:snapshot};if(m.type==='library')return{ok:true,data:items};
  if(m.type==='export')return await new Promise(r=>{window.finishExport=()=>{window.finishExport=null;r({ok:false,error:'下载已取消，暂存已保留'})}});
  if(m.type==='clean')items=items.filter(x=>x.id!==m.sessionId);
  if(m.type==='microphone'){snapshot.microphone=m.on;if(m.on){snapshot.microphoneConfigured=true;snapshot.microphoneDeviceId=m.deviceId;snapshot.microphoneDeviceLabel=m.deviceLabel;}}
@@ -188,6 +188,63 @@ try {
     '播放房间声',
   );
   checks.push({ case: 'popup-copy-and-normal-width', passed: true });
+  // 电平缺失或无效时立即清空，不能继续显示有声状态。
+  await b.evaluate(`snapshot.state.levelDb=null;document.querySelector('#refresh').click()`);
+  await until(`document.querySelector('[data-meter="level"]').dataset.valid==='false'`);
+  assert.equal(await b.evaluate(`document.querySelector('#level').value`), -100);
+  await b.evaluate(`snapshot.state.levelDb=-80;document.querySelector('#refresh').click()`);
+  await wait(400);
+  const frames = await b.evaluate(`(async()=>{
+    const fill=document.querySelector('[data-meter="level"] .meter-fill');
+    const values=[];
+    snapshot.state.levelDb=-20;
+    const start=performance.now();
+    while(performance.now()-start<600){
+      await new Promise(requestAnimationFrame);
+      values.push(new DOMMatrix(getComputedStyle(fill).transform).a);
+    }
+    return values;
+  })()`);
+  const intermediate = frames.filter((value) => value > 0.21 && value < 0.79);
+  assert(intermediate.length >= 3, 'Real frames must interpolate, not jump to the next sample');
+  assert(Math.abs(frames.at(-1) - 0.8) < 0.01, 'Meter must reach the real input');
+  const point = await b.evaluate(
+    `(()=>{const r=document.querySelector('[data-meter="level"]').getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2}})()`,
+  );
+  await b.call('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
+  assert.equal(
+    await b.evaluate(`getComputedStyle(document.querySelector('#level-tip')).visibility`),
+    'visible',
+  );
+  assert.match(await b.evaluate(`document.querySelector('#level-tip').textContent`), /^音量响度$/);
+  await snap('popup-meter-tooltip');
+  await b.evaluate(`document.querySelector('[data-meter="level"]').focus()`);
+  await key('Escape', 27);
+  assert.equal(
+    await b.evaluate(`getComputedStyle(document.querySelector('#level-tip')).visibility`),
+    'hidden',
+  );
+  await b.call('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+  });
+  assert.equal(
+    await b.evaluate(`getComputedStyle(document.querySelector('.meter-fill')).transitionDuration`),
+    '0s',
+  );
+  await b.evaluate(`snapshot.state={active:false};document.querySelector('#refresh').click()`);
+  await until(`document.querySelector('#level').value===-100`);
+  await wait(300);
+  const count = await b.evaluate(`calls.filter(m=>m.target==='offscreen').length`);
+  await wait(600);
+  assert.equal(await b.evaluate(`calls.filter(m=>m.target==='offscreen').length`), count);
+  checks.push({
+    case: 'meter-invalid-normal-interpolation-hover-keyboard-reduced-motion-idle',
+    passed: true,
+    intermediateFrames: intermediate.length,
+    maxFrameStep: Math.max(
+      ...frames.slice(1).map((value, index) => Math.abs(value - frames[index])),
+    ),
+  });
   await fs.writeFile(new URL('ui-tests.json', dir), JSON.stringify(checks, null, 2));
   console.log(JSON.stringify(checks, null, 2));
 } finally {

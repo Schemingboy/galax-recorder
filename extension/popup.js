@@ -6,6 +6,57 @@ let snapshot = null,
   loading = false,
   actionError = '',
   connectionError = '';
+// 保留原生电平语义，只对可见填充做合成层过渡。
+const meters = new Map();
+for (const [id, description] of [
+  ['level', '音量响度'],
+  ['room-level', '房间录入音量'],
+  ['microphone-level', '麦克风录入音量'],
+]) {
+  const meter = $(id),
+    track = document.createElement('div'),
+    fill = document.createElement('div'),
+    tip = document.createElement('div');
+  track.className = 'meter-track';
+  track.dataset.meter = id;
+  track.tabIndex = 0;
+  track.setAttribute('role', 'group');
+  track.setAttribute('aria-label', meter.getAttribute('aria-label'));
+  track.setAttribute('aria-describedby', id + '-tip');
+  fill.className = 'meter-fill';
+  fill.setAttribute('aria-hidden', 'true');
+  tip.className = 'meter-tip';
+  tip.id = id + '-tip';
+  tip.setAttribute('role', 'tooltip');
+  tip.textContent = description;
+  meter.before(track);
+  track.append(meter, fill, tip);
+  meter.removeAttribute('title');
+  track.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') track.dataset.dismissed = 'true';
+  });
+  for (const event of ['pointerleave', 'blur'])
+    track.addEventListener(event, () => delete track.dataset.dismissed);
+  meters.set(id, { meter, track, fill });
+}
+function setLevel(id, value) {
+  const { meter, track, fill } = meters.get(id);
+  const valid = Number.isFinite(value);
+  const db = valid ? Math.max(-100, Math.min(0, value)) : -100;
+  meter.value = db;
+  meter.setAttribute('aria-valuetext', valid ? db.toFixed(1) + ' dB' : '电平未确认');
+  track.dataset.valid = String(valid);
+  fill.style.transform = `scaleX(${(db + 100) / 100})`;
+  fill.style.background = db > -6 ? 'var(--warning)' : 'var(--ok)';
+}
+function paintLevels(state = {}) {
+  const active = state.active && state.phase === 'recording';
+  setLevel('level', active ? state.levelDb : null);
+  setLevel('room-level', active ? state.roomLevelDb : null);
+  setLevel('microphone-level', active && state.microphone ? state.microphoneLevelDb : null);
+  $('db').textContent =
+    active && Number.isFinite(state.levelDb) ? state.levelDb.toFixed(1) + ' dB' : '—';
+}
 function paint() {
   const state = snapshot?.state || {},
     latest = snapshot?.recent?.[0],
@@ -54,12 +105,6 @@ function paint() {
         : '待选择');
   $('microphone-source').title = $('microphone-source').textContent;
   $('inputs').hidden = !active || !state.microphone;
-  $('room-level').value = state.roomLevelDb ?? -100;
-  $('microphone-level').value = state.microphoneLevelDb ?? -100;
-  $('room-level').title =
-    state.roomLevelDb == null ? '电平未确认' : state.roomLevelDb.toFixed(1) + ' dB';
-  $('microphone-level').title =
-    state.microphoneLevelDb == null ? '电平未确认' : state.microphoneLevelDb.toFixed(1) + ' dB';
   $('source').textContent = active ? state.title || '房间' : tab?.title || '—';
   $('source').title = active ? state.title || '' : tab?.title || '';
   $('size').textContent = size(active ? state.bytes : latest?.bytes);
@@ -68,10 +113,7 @@ function paint() {
       ? Math.max(0, Math.floor((Date.now() - state.committedAt) / 1000)) + ' 秒前'
       : '等待首片'
     : '—';
-  $('db').textContent = active && state.levelDb != null ? state.levelDb.toFixed(1) + ' dB' : '—';
-  $('level').value = active && state.levelDb != null ? state.levelDb : -100;
-  $('level').title =
-    active && state.levelDb != null ? state.levelDb.toFixed(1) + ' dB' : '电平未确认';
+  paintLevels(state);
   $('file-label').textContent = '录音库';
   $('file-state').textContent = latest ? statusLabel(latest) : '暂无录音';
   $('file').dataset.complete = String(latest?.exportState === 'complete');
@@ -177,4 +219,29 @@ try {
 }
 await refresh();
 const timer = setInterval(refresh, 1000);
-window.addEventListener('pagehide', () => clearInterval(timer), { once: true });
+let readingLevels = false;
+const meterTimer = setInterval(async () => {
+  if (readingLevels || document.hidden || !snapshot?.state?.active) return;
+  readingLevels = true;
+  const sessionId = snapshot.state.id;
+  try {
+    // 只读实时内存，避免按电平刷新频率重复对账数据库和下载状态。
+    const state = await request('status', { target: 'offscreen' });
+    if (snapshot?.state?.active && snapshot.state.id === sessionId) {
+      snapshot.state = state;
+      paintLevels(state);
+    }
+  } catch {
+    paintLevels();
+  } finally {
+    readingLevels = false;
+  }
+}, 250);
+window.addEventListener(
+  'pagehide',
+  () => {
+    clearInterval(timer);
+    clearInterval(meterTimer);
+  },
+  { once: true },
+);
