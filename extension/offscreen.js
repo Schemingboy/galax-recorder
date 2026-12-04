@@ -4,7 +4,7 @@ import {
   exportRecording,
   exportLegacy,
   listLegacy,
-  releaseUrl,
+  releaseExport,
   removeExportFile,
 } from './exporter.js';
 const notify = (message) =>
@@ -46,8 +46,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
           data = await exportLegacy(message.name, message.token);
           break;
         case 'release':
-          releaseUrl(message.sessionId, message.token);
-          data = true;
+          data = await releaseExport(message.sessionId, message.token);
           break;
         case 'remove-export':
           if ((await getSession(message.sessionId))?.state === 'recording')

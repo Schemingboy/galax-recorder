@@ -159,7 +159,9 @@ async function settle(session) {
   )
     return null;
   const completed =
-    item.state === 'complete' && item.exists === true && item.bytesReceived === session.bytes;
+    item.state === 'complete' &&
+    item.exists === true &&
+    item.bytesReceived === (session.exportBytes ?? session.bytes);
   const terminal = item.state === 'complete' || item.state === 'interrupted';
   const status = completed ? 'complete' : terminal ? 'interrupted' : 'downloading';
   const updated = await updateSession(session.id, (current) => {
@@ -211,14 +213,23 @@ function beginExport(id) {
       downloadId: undefined,
       exportedAt: undefined,
       exportUrl: undefined,
+      exportBytes: undefined,
+      exportBlocks: undefined,
     });
     try {
       const blob =
         session.state === 'legacy'
           ? await engine('legacy-export', { name: session.name, token: session.exportStartedAt })
           : await engine('export', { sessionId: id, token: session.exportStartedAt });
-      if (blob.size !== session.bytes) throw new Error('导出大小与暂存不一致');
-      session = await updateSession(id, { exportUrl: blob.url });
+      // 整理成 M4A 后大小与分片不同，由分块指纹负责核对；原样导出仍须等长。
+      if (!blob.blocks && blob.size !== session.bytes) throw new Error('导出大小与暂存不一致');
+      if (blob.blocks && !(blob.size > 0 && blob.blocks.length))
+        throw new Error('导出成品无效，暂存已保留');
+      session = await updateSession(id, {
+        exportUrl: blob.url,
+        exportBytes: blob.size,
+        exportBlocks: blob.blocks,
+      });
       const downloadId = await chrome.downloads.download({
         url: blob.url,
         filename: 'dukang/' + session.name,
@@ -264,10 +275,13 @@ async function clean(id, proof) {
     exporting.has(id)
   )
     throw new Error('这条录音不能清理');
+  const expected = session.exportBlocks?.length
+    ? { bytes: session.exportBytes, chunks: session.exportBlocks.length }
+    : { bytes: session.bytes, chunks: session.nextSeq };
   if (
     proof?.id !== id ||
-    proof.bytes !== session.bytes ||
-    proof.chunks !== session.nextSeq ||
+    proof.bytes !== expected.bytes ||
+    proof.chunks !== expected.chunks ||
     !Number.isFinite(proof.verifiedAt) ||
     Date.now() - proof.verifiedAt > 60000 ||
     proof.verifiedAt > Date.now()

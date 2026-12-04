@@ -14,8 +14,7 @@ import {
 const source =
   (await fs.readFile(new URL('../extension/engine.js', import.meta.url), 'utf8'))
     .replace(/^import[\s\S]*?;\r?\n/gm, '')
-    .replace('export class RecordingEngine', 'class RecordingEngine') +
-  '\nglobalThis.Engine = RecordingEngine;';
+    .replace(/^export (class|const|function) /gm, '$1 ') + '\nglobalThis.Engine = RecordingEngine;';
 
 function harness({ blockedWrite = null, failWrite = false } = {}) {
   const timers = new Map(),
@@ -235,4 +234,16 @@ test('输入被标为 muted 不属于可信电平，恢复后重新计时', asyn
   h.tick(1_200_250);
   assert.equal(h.engine.state().silenceRemainingMs, 1_200_000);
   await h.engine.stop();
+});
+
+test('优先录 AAC 分片 MP4，文件名用本机时间', async () => {
+  const { FORMATS, recordingName } = await import('../extension/engine.js');
+  assert.equal(FORMATS[0].mime, 'audio/mp4;codecs=mp4a.40.2');
+  assert.equal(FORMATS[0].extension, 'm4a');
+  assert.ok(
+    FORMATS.some((f) => f.extension === 'webm'),
+    '旧浏览器可退回 WebM',
+  );
+  const time = new Date(2026, 11, 2, 14, 6).getTime();
+  assert.equal(recordingName(time, 'cd5fc790-0000', 'm4a'), '杜康坊-2026-12-02-1406-cd5f.m4a');
 });

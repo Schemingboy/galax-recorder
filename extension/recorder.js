@@ -62,7 +62,7 @@ function render(items) {
     const meta = element('div', null, 'meta');
     meta.append(
       element('span', localDate(session.startedAt)),
-      element('span', size(session.bytes)),
+      element('span', size(session.exportBytes || session.bytes)),
     );
     if (session.endedAt)
       meta.append(element('span', duration(session.endedAt - session.startedAt)));

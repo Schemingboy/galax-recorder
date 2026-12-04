@@ -10,6 +10,20 @@ const CHUNK_MS = 5000;
 const MAX_QUEUED_BYTES = 16 * 1024 * 1024;
 const MAX_QUEUED_CHUNKS = 12;
 const errorText = (error) => error?.message || String(error);
+// 优先 AAC 分片 MP4：停止后整理为 Windows / Mac 双击可放、可拖动的 M4A。
+// 浏览器不支持时退回 WebM/Opus，按原样导出。
+export const FORMATS = [
+  { mime: 'audio/mp4;codecs=mp4a.40.2', extension: 'm4a', bitrate: 128000 },
+  { mime: 'audio/webm;codecs=opus', extension: 'webm', bitrate: 192000 },
+  { mime: 'audio/webm', extension: 'webm', bitrate: 192000 },
+];
+// 文件名用本机时间，和用户记得的开会时间一致；末尾短编号避免同一分钟重名。
+export function recordingName(time, id, extension) {
+  const d = new Date(time),
+    two = (n) => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}`;
+  return `杜康坊-${stamp}-${id.slice(0, 4)}.${extension}`;
+}
 
 export class RecordingEngine {
   constructor({
@@ -113,10 +127,9 @@ export class RecordingEngine {
         mixedStream = destination.stream;
         mixNodes = { room, mic, roomGain, micGain, destination };
       }
-      const mime = ['audio/webm;codecs=opus', 'audio/webm'].find((type) =>
-        MediaRecorder.isTypeSupported(type),
-      );
-      if (!mime) throw new Error('当前浏览器不支持 WebM/Opus 录音');
+      const format = FORMATS.find((item) => MediaRecorder.isTypeSupported(item.mime));
+      if (!format) throw new Error('当前浏览器不支持录音编码');
+      const mime = format.mime;
       const now = Date.now(),
         id = crypto.randomUUID();
       meta = await createSession({
@@ -124,7 +137,7 @@ export class RecordingEngine {
         tabId,
         title: String(title || '杜康坊').slice(0, 160),
         startedAt: now,
-        name: `dukang-${new Date(now).toISOString().replace(/[:.]/g, '-')}-${id.slice(0, 8)}.webm`,
+        name: recordingName(now, id, format.extension),
         state: 'recording',
         mime,
         bytes: 0,
@@ -146,7 +159,7 @@ export class RecordingEngine {
         context: mixContext,
         recorder: new MediaRecorder(mixedStream || stream, {
           mimeType: mime,
-          audioBitsPerSecond: 192000,
+          audioBitsPerSecond: format.bitrate,
         }),
         phase: 'recording',
         queue: Promise.resolve(),

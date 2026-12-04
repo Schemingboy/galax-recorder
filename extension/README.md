@@ -1,4 +1,4 @@
-# 杜康坊录音机 v2.3.1
+# 杜康坊录音机 v2.4.0
 
 本目录可直接「加载已解压的扩展程序」。用法见 `INSTALL.md`。
 
@@ -8,7 +8,7 @@
 | `offscreen.js` / `offscreen.html` | 不依赖面板的录音上下文 |
 | `engine.js` | MediaRecorder、真实电平、监听、串行写队列、故障收尾 |
 | `store.js` | IndexedDB 分片与序号的原子事务、恢复 |
-| `exporter.js` | 逐片组装 OPFS 导出文件，按下载终态释放 URL |
+| `exporter.js` | 组装 OPFS 导出文件、记录成品分块指纹，下载结束后释放 URL 并删除临时成品 |
 | `popup.*` | 一键录制/停止、监听、来源和写入详情 |
 | `recorder.*` / `verify-file.js` | 录音库、重试、定位、成品核验后的备份清理 |
 | `microphone*` | 明确选择设备、10 秒本地试录、增益开关、实际处理状态与本人混录 |
@@ -20,6 +20,6 @@
 权限：`activeTab / tabCapture / storage / downloads / offscreen / unlimitedStorage / power / scripting / tabs`。
 无站点 host 权限、无 content scripts；`scripting` 仅用于注销 v1 遗留动态注入。
 
-每 5 秒请求一片 WebM/Opus，目标 192 kbps；实际分片时间受浏览器调度影响，文件大小取决于输入。录制时请求防闲置睡眠，不能阻止主动睡眠、休眠和关机。合盖取决于系统设置；进入睡眠后无法继续录制，具体机型尚未实测。
+每 5 秒请求一片 AAC 分片 MP4，目标 128 kbps（不支持时退回 WebM/Opus 192 kbps）；实际分片时间受浏览器调度影响，文件大小取决于输入。录制时请求防闲置睡眠，不能阻止主动睡眠、休眠和关机。合盖取决于系统设置；进入睡眠后无法继续录制，具体机型尚未实测。
 
 下载完成仍保留数据库备份；只有用户选择成品、内容核验通过并再次点击清理，才删除该条备份。不会自动轮转删除。

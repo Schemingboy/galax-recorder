@@ -6,12 +6,12 @@ $manifest = Get-Content -LiteralPath (Join-Path $Root 'extension/manifest.json')
 $failures = New-Object System.Collections.Generic.List[string]
 $checks = 0
 function Check([bool]$ok, [string]$label) { $script:checks++; if (-not $ok) { $script:failures.Add($label) } }
-$required = @('README.md','docs/ARCHITECTURE.md','docs/FEATURES.md','docs/VERIFY.md','extension/README.md','extension/INSTALL.md','extension/manifest.json','extension/background.js','extension/offscreen.html','extension/offscreen.js','extension/engine.js','extension/store.js','extension/exporter.js','extension/popup.html','extension/popup.css','extension/popup.js','extension/recorder.html','extension/recorder.css','extension/recorder.js','extension/verify-file.js','extension/ui.js','extension/microphone.js','extension/microphone.html','extension/microphone.css','extension/microphone-settings.js')
+$required = @('README.md','docs/ARCHITECTURE.md','docs/FEATURES.md','docs/VERIFY.md','extension/README.md','extension/INSTALL.md','extension/manifest.json','extension/background.js','extension/offscreen.html','extension/offscreen.js','extension/engine.js','extension/store.js','extension/exporter.js','extension/mp4.js','extension/popup.html','extension/popup.css','extension/popup.js','extension/recorder.html','extension/recorder.css','extension/recorder.js','extension/verify-file.js','extension/ui.js','extension/microphone.js','extension/microphone.html','extension/microphone.css','extension/microphone-settings.js')
 foreach ($rel in $required) { Check (Test-Path -LiteralPath (Join-Path $Root $rel) -PathType Leaf) "missing: $rel" }
 Check ($manifest.manifest_version -eq 3) 'MV3 required'
 $package = Get-Content -LiteralPath (Join-Path $Root 'package.json') -Raw | ConvertFrom-Json
 Check ($manifest.version -eq $package.version) 'manifest and package versions must match'
-foreach ($rel in @('CHANGELOG.md','tests/browser-ui.mjs','tests/browser-helpers.mjs','LICENSE','package-lock.json','.prettierrc.json','.github/workflows/check.yml','tests/silence.test.mjs','tests/engine.test.mjs','tests/background.test.mjs','extension/sites.js','extension/silence.js','docs/MAINTAINING.md')) {
+foreach ($rel in @('CHANGELOG.md','tests/browser-ui.mjs','tests/browser-helpers.mjs','LICENSE','package-lock.json','.prettierrc.json','.github/workflows/check.yml','tests/silence.test.mjs','tests/engine.test.mjs','tests/background.test.mjs','tests/mp4.test.mjs','extension/sites.js','extension/silence.js','docs/MAINTAINING.md')) {
     Check (Test-Path -LiteralPath (Join-Path $Root $rel) -PathType Leaf) "missing: $rel"
 }
 foreach ($size in @('16','32','48','128')) {

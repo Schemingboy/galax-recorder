@@ -10,7 +10,7 @@ const source = (
   await fs.readFile(new URL('../extension/background.js', import.meta.url), 'utf8')
 ).replace(/^import[\s\S]*?;\r?\n/gm, '');
 
-function harness({ failDownload = false } = {}) {
+function harness({ failDownload = false, exported = null, received = 10 } = {}) {
   const local = {},
     temporary = {},
     sessions = new Map(),
@@ -80,7 +80,10 @@ function harness({ failDownload = false } = {}) {
         if (message.type === 'export')
           return {
             ok: true,
-            data: { size: sessions.get(message.sessionId).bytes, url: 'blob:' + root + 'audio' },
+            data: exported || {
+              size: sessions.get(message.sessionId).bytes,
+              url: 'blob:' + root + 'audio',
+            },
           };
         return { ok: true, data: true };
       },
@@ -113,7 +116,7 @@ function harness({ failDownload = false } = {}) {
                 byExtensionId: 'test',
                 state: 'complete',
                 exists: true,
-                bytesReceived: 10,
+                bytesReceived: received,
                 filename: 'dukang/test.webm',
                 url: downloads[0].url,
               },
@@ -216,3 +219,49 @@ for (const failDownload of [false, true]) {
     },
   );
 }
+
+const m4aSession = () => ({
+  id: 'session',
+  state: 'ready',
+  mime: 'audio/mp4;codecs=mp4a.40.2',
+  bytes: 10,
+  nextSeq: 3,
+  exportState: 'none',
+  name: 'test.m4a',
+});
+async function exportAndSettle(h) {
+  await h.request('engine-stopped', { sessionId: 'session' }, 'offscreen.html');
+  for (
+    let i = 0;
+    i < 20 && !['complete', 'interrupted'].includes(h.sessions.get('session').exportState);
+    i++
+  )
+    await new Promise((resolve) => setImmediate(resolve));
+  return h.sessions.get('session');
+}
+const exported = { size: 14, blocks: ['b1', 'b2'], url: 'blob:chrome-extension://test/audio' };
+
+test('M4A 成品按整理后的大小确认下载；只收到分片大小不算保存', async () => {
+  const ok = harness({ exported, received: 14 });
+  ok.sessions.set('session', m4aSession());
+  const saved = await exportAndSettle(ok);
+  assert.equal(saved.exportState, 'complete');
+  assert.equal(saved.exportBytes, 14);
+  assert.deepEqual(saved.exportBlocks, ['b1', 'b2']);
+
+  const short = harness({ exported, received: 10 });
+  short.sessions.set('session', m4aSession());
+  assert.equal((await exportAndSettle(short)).exportState, 'interrupted');
+});
+
+test('M4A 清理凭证必须对应成品分块指纹，旧式分片凭证被拒绝', async () => {
+  const h = harness({ exported, received: 14 });
+  h.sessions.set('session', m4aSession());
+  await exportAndSettle(h);
+  const old = { id: 'session', bytes: 10, chunks: 3, verifiedAt: Date.now() };
+  assert.equal((await h.request('clean', { sessionId: 'session', proof: old })).ok, false);
+  assert.ok(h.sessions.has('session'));
+  const proof = { id: 'session', bytes: 14, chunks: 2, verifiedAt: Date.now() };
+  assert.equal((await h.request('clean', { sessionId: 'session', proof })).ok, true);
+  assert.equal(h.sessions.has('session'), false);
+});
