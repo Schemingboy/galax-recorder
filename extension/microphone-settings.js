@@ -27,14 +27,14 @@ function paint() {
   $('preview').textContent = finishPreview ? '结束试录' : '试录 10 秒';
   $('status').dataset.enabled = String(snapshot?.microphone && permission === 'granted');
   $('status').textContent = active
-    ? '录制中，停止后可更改'
+    ? '录制中 · 停止后可改'
     : snapshot?.microphone && permission === 'granted'
       ? snapshot.microphoneConfigured
         ? '已开启 · ' + (snapshot.microphoneDeviceLabel || '已选麦克风')
-        : '请重新选择麦克风并保存'
+        : '需重新选择设备'
       : permission === 'denied'
-        ? '麦克风被阻止，请在浏览器网站设置中允许'
-        : '我的声音未开启';
+        ? '已被浏览器阻止'
+        : '未开启';
 }
 async function refresh() {
   const result = await navigator.permissions.query({ name: 'microphone' });
@@ -252,7 +252,7 @@ $('disable').addEventListener('click', async () => {
   try {
     await request('microphone', { on: false });
     clearPlayback();
-    notice('已关闭我的声音。', 'success');
+    notice('已关闭麦克风。', 'success');
   } catch (error) {
     notice(error.message);
   } finally {

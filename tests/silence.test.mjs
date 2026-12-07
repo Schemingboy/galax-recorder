@@ -3,6 +3,11 @@ import assert from 'node:assert/strict';
 import { SilenceGuard, normalizeSilenceMinutes } from '../extension/silence.js';
 import { isRoomUrl, isCapturableUrl, siteLabel, sourceOrigin } from '../extension/sites.js';
 
+// 先听到一次声音，之后的静音才开始计时。
+function heard(guard, at = 0) {
+  assert.equal(guard.observe([-20], at), false);
+  return guard;
+}
 function samples(guard, start, end, levels = [-90], step = 250) {
   let stopped = false;
   for (let now = start; now <= end; now += step) {
@@ -16,7 +21,7 @@ test('默认关闭、非法值和电平缺失都不能触发自动停止', () =>
     assert.equal(normalizeSilenceMinutes(value), 0);
     assert.equal(samples(new SilenceGuard(value), 0, 1_800_000), false);
   }
-  const guard = new SilenceGuard(20);
+  const guard = heard(new SilenceGuard(20));
   for (const levels of [null, [], [null], [-90, NaN], [-90, undefined], [Infinity]]) {
     guard.observe([-90], 0);
     assert.equal(guard.observe(levels, 1_200_000), false);
@@ -25,7 +30,7 @@ test('默认关闭、非法值和电平缺失都不能触发自动停止', () =>
 });
 
 test('完整连续无声 20 分钟才触发，不能提前', () => {
-  const guard = new SilenceGuard(20);
+  const guard = heard(new SilenceGuard(20));
   assert.equal(samples(guard, 0, 1_199_750), false);
   assert.equal(guard.remainingMs, 250);
   assert.equal(guard.observe([-90], 1_200_000), true);
@@ -38,7 +43,7 @@ test('任意一路恢复声音重新计时，混合抵消也不能误停', () =>
     [-90, -20],
     [-60, -90],
   ]) {
-    const guard = new SilenceGuard(20);
+    const guard = heard(new SilenceGuard(20));
     assert.equal(samples(guard, 0, 1_199_750, [-90, -90]), false);
     assert.equal(guard.observe(audible, 1_200_000), false);
     assert.equal(guard.remainingMs, 1_200_000);
@@ -48,16 +53,38 @@ test('任意一路恢复声音重新计时，混合抵消也不能误停', () =>
 
 test('后台长时间未采样和时钟倒退不能冒充持续无声', () => {
   for (const jump of [1_800_000, -100]) {
-    const guard = new SilenceGuard(20);
+    const guard = heard(new SilenceGuard(20));
     samples(guard, 0, 1_199_750);
     assert.equal(guard.observe([-90], jump), false);
     assert.equal(guard.remainingMs, 1_200_000);
   }
-  const guard = new SilenceGuard(20);
+  const guard = heard(new SilenceGuard(20));
   samples(guard, 0, 1_199_750);
   guard.observe(null, 1_200_000);
   assert.equal(guard.observe([-90], 1_200_250), false);
   assert.equal(guard.remainingMs, 1_200_000);
+});
+
+test('本场还没听到声音时不计时：会议晚开不会被误停', () => {
+  const guard = new SilenceGuard(20);
+  assert.equal(samples(guard, 0, 3_600_000), false, '整整一小时静音也不停');
+  assert.equal(guard.waitingForSound, true);
+  assert.equal(guard.remainingMs, null);
+  // 第一次出声之后才开始算，满 20 分钟才停。
+  assert.equal(guard.observe([-25], 3_600_250), false);
+  assert.equal(guard.waitingForSound, false);
+  assert.equal(samples(guard, 3_600_500, 4_800_000), false);
+  assert.equal(guard.observe([-90], 4_800_250), true);
+  // 测量失败重置计时，但不会忘记已经听到过声音。
+  const again = heard(new SilenceGuard(10));
+  again.observe(null, 0);
+  assert.equal(again.waitingForSound, false);
+});
+
+test('档位只到 30 分钟；旧版 60 分钟归到 30，不悄悄关闭', () => {
+  assert.deepEqual([0, 10, 20, 30].map(normalizeSilenceMinutes), [0, 10, 20, 30]);
+  assert.equal(normalizeSilenceMinutes(60), 30);
+  assert.equal(normalizeSilenceMinutes(45), 0);
 });
 
 test('持续底噪超过阈值不会被当成安静', () => {

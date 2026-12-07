@@ -23,6 +23,10 @@ export function openStore() {
         request.result.close();
         connection = null;
       };
+      // 存储后端异常关闭连接时，下次重新打开，而不是一直报 InvalidStateError。
+      request.result.onclose = () => {
+        connection = null;
+      };
       resolve(request.result);
     };
   }));
@@ -124,15 +128,35 @@ export async function getChunk(id, seq) {
   const db = await openStore();
   return requestValue(db.transaction('chunks').objectStore('chunks').get([id, seq]));
 }
+// 一个只读事务取出整场的分片（5 小时约 3600 片），按序号排好；缺片由调用方核对。
+export async function getChunks(id, count) {
+  const db = await openStore();
+  return requestValue(
+    db
+      .transaction('chunks')
+      .objectStore('chunks')
+      .getAll(IDBKeyRange.bound([id, 0], [id, Math.max(0, count - 1)])),
+  );
+}
+// 没有正常收尾的录音：有音频的标为中断并交给自动保存；一段都没提交的标为失败。
+// 原有说明（如定时开始时麦克风没打开）保留在前面。
+export function abandonedPatch(session, now = Date.now()) {
+  const reason = session.bytes
+    ? '浏览器被关闭或录音进程中断；已录部分会自动保存'
+    : '浏览器被关闭或录音进程中断，没有录到音频';
+  return {
+    state: session.bytes ? 'interrupted' : 'failed',
+    endedAt: session.lastCommittedAt || session.startedAt,
+    issue: [session.issue, reason].filter(Boolean).join('；'),
+    recoveredAt: now,
+  };
+}
 export async function recoverAbandoned() {
   for (const session of await listSessions()) {
     if (ACTIVE_STATES.has(session.state))
-      await updateSession(session.id, {
-        state: 'interrupted',
-        endedAt: session.lastCommittedAt || session.startedAt,
-        issue: '浏览器被关闭或录音进程中断；已录部分会自动保存',
-        recoveredAt: Date.now(),
-      });
+      await updateSession(session.id, (current) =>
+        ACTIVE_STATES.has(current.state) ? { ...current, ...abandonedPatch(current) } : current,
+      );
   }
 }
 export async function removeSession(id) {

@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import { webcrypto } from 'node:crypto';
 import { isRoomUrl, isCapturableUrl, siteLabel, sourceOrigin } from '../extension/sites.js';
 import { SILENCE_OPTIONS, normalizeSilenceMinutes } from '../extension/silence.js';
+import { abandonedPatch } from '../extension/store.js';
 
 const source = (
   await fs.readFile(new URL('../extension/background.js', import.meta.url), 'utf8')
@@ -15,6 +16,8 @@ function harness({
   exported = null,
   received = 10,
   tabUrl = 'https://galax.lonelyreader.com/room',
+  stopResult = true,
+  hangExport = false,
 } = {}) {
   const local = {},
     temporary = {},
@@ -24,7 +27,8 @@ function harness({
     tabUpdates = [];
   let state = { active: false },
     listener,
-    captures = 0;
+    captures = 0,
+    exportsStarted = 0;
   const root = 'chrome-extension://test/';
   const event = () => ({ addListener() {} });
   const storage = (data) => ({
@@ -80,10 +84,21 @@ function harness({
         if (message.type === 'status') return { ok: true, data: state };
         if (message.type === 'start') {
           starts.push(message);
-          state = { active: true, id: 'session', tabId: 1 };
+          state = message.startAt
+            ? { active: true, phase: 'waiting', tabId: 1, startAt: message.startAt }
+            : { active: true, id: 'session', tabId: 1 };
           return { ok: true, data: state };
         }
+        // hangExport：整理 5 小时录音要几十秒，用永不返回模拟“还在整理”。
+        if (message.type === 'export' && hangExport) {
+          exportsStarted++;
+          return new Promise(() => {});
+        }
         if (message.type === 'legacy-list') return { ok: true, data: [] };
+        if (message.type === 'stop') {
+          state = { active: false };
+          return { ok: true, data: stopResult };
+        }
         if (message.type === 'export')
           return {
             ok: true,
@@ -155,6 +170,7 @@ function harness({
       sourceOrigin,
       SILENCE_OPTIONS,
       normalizeSilenceMinutes,
+      abandonedPatch,
     });
   const request = (type, values = {}, page = 'popup.html') =>
     new Promise((resolve) =>
@@ -175,6 +191,13 @@ function harness({
     request,
     get captures() {
       return captures;
+    },
+    get exportsStarted() {
+      return exportsStarted;
+    },
+    temporary,
+    setState(value) {
+      state = value;
     },
   };
 }
@@ -340,7 +363,10 @@ test('任意普通网页可启动，文件名用站点名，记录来源用于�
   const started = await h.request('start', { tabId: 1 });
   assert.equal(started.ok, true, started.error);
   assert.equal(h.starts[0].label, 'bilibili');
-  assert.equal(h.sessions.get('session').sourceOrigin, 'https://www.bilibili.com');
+  // 来源与原静音状态随启动交给引擎，写进录音（定时开始时录音到点才建立）。
+  assert.equal(h.starts[0].sourceOrigin, 'https://www.bilibili.com');
+  assert.equal(h.starts[0].restoreMuted, true);
+  assert.equal(h.starts[0].startAt, 0);
   // 启动前原本静音：采集成功后解除。
   assert.deepEqual(h.tabUpdates, [{ id: 1, muted: false }]);
 });
@@ -385,4 +411,168 @@ test('停止后只在标签页仍是同一来源时恢复静音', async () => {
       tabUrl,
     );
   }
+});
+
+test('定时开始：开始时间随启动交给引擎；超过 12 小时或无效时间被拒绝，不申请采集', async () => {
+  const h = harness({ tabUrl: 'https://meet.example.com/abc' });
+  const startAt = Date.now() + 30 * 60_000;
+  const reply = await h.request('start', { tabId: 1, startAt });
+  assert.equal(reply.ok, true, reply.error);
+  assert.equal(h.starts[0].startAt, startAt);
+  for (const bad of [Date.now() + 13 * 3600_000, Infinity]) {
+    const other = harness();
+    const rejected = await other.request('start', { tabId: 1, startAt: bad });
+    assert.equal(rejected.ok, false);
+    assert.equal(other.captures, 0);
+  }
+});
+
+test('取消定时开始：只在仍是同一来源时恢复原静音，不触发保存', async () => {
+  for (const [tabUrl, muted] of [
+    ['https://meet.example.com/abc', true],
+    ['https://other.example.org/', false],
+  ]) {
+    const h = harness({
+      tabUrl,
+      stopResult: {
+        cancelled: true,
+        tabId: 1,
+        restoreMuted: true,
+        sourceOrigin: 'https://meet.example.com',
+      },
+    });
+    const reply = await h.request('stop');
+    assert.equal(reply.ok, true, reply.error);
+    assert.deepEqual(h.tabUpdates, muted ? [{ id: 1, muted: true }] : [], tabUrl);
+    assert.equal(h.downloads.length, 0);
+  }
+});
+
+const settle = () => new Promise((r) => setTimeout(r, 20));
+
+test('收尾时状态没写进去（如磁盘满）：不在录的旧「录制中」转为中断并自动保存；正在录的不动', async () => {
+  const h = harness();
+  const old = Date.now() - 5 * 60_000;
+  h.sessions.set('stuck', {
+    id: 'stuck',
+    state: 'recording',
+    bytes: 10,
+    nextSeq: 2,
+    exportState: 'none',
+    startedAt: old,
+    updatedAt: old,
+    name: 'stuck.m4a',
+  });
+  h.sessions.set('live', {
+    id: 'live',
+    state: 'recording',
+    bytes: 10,
+    nextSeq: 2,
+    exportState: 'none',
+    startedAt: old,
+    updatedAt: old,
+    name: 'live.m4a',
+  });
+  h.sessions.set('fresh', {
+    id: 'fresh',
+    state: 'recording',
+    bytes: 0,
+    nextSeq: 0,
+    exportState: 'none',
+    startedAt: Date.now(),
+  });
+  h.setState({ active: true, id: 'live', tabId: 1 });
+  const reply = await h.request('library');
+  assert.equal(reply.ok, true, reply.error);
+  await settle();
+  assert.equal(h.sessions.get('stuck').state, 'interrupted');
+  assert.equal(h.downloads.length, 1, '自动保存');
+  assert.equal(h.sessions.get('live').state, 'recording', '当前正在录的不动');
+  assert.equal(h.sessions.get('fresh').state, 'recording', '刚开始、还没写入的不动');
+});
+
+test('停止后不等保存完成就返回，其他操作不被卡住；重复的停止通知不会再下载一份', async () => {
+  const h = harness({
+    hangExport: true,
+    stopResult: { id: 'session', state: 'ready' },
+  });
+  h.sessions.set('session', {
+    id: 'session',
+    state: 'ready',
+    bytes: 10,
+    nextSeq: 1,
+    exportState: 'none',
+    name: 'x.m4a',
+    tabId: 1,
+  });
+  const stop = await Promise.race([
+    h.request('stop'),
+    new Promise((r) => setTimeout(() => r('timeout'), 500)),
+  ]);
+  assert.notEqual(stop, 'timeout', '停止不能等整理完成');
+  const other = await Promise.race([
+    h.request('monitor', { on: true }),
+    new Promise((r) => setTimeout(() => r('timeout'), 500)),
+  ]);
+  assert.notEqual(other, 'timeout', '其他操作不被保存卡住');
+  // 已经保存过的录音，再来一次停止通知也不重复保存。
+  const done = harness({ stopResult: { id: 'session' } });
+  done.sessions.set('session', {
+    id: 'session',
+    state: 'ready',
+    bytes: 10,
+    nextSeq: 1,
+    exportState: 'complete',
+    name: 'x.m4a',
+  });
+  await done.request('engine-stopped', { sessionId: 'session' }, 'offscreen.html');
+  await done.request('stop');
+  await settle();
+  assert.equal(done.downloads.length, 0);
+});
+
+test('下载记录被清空后，用户选中的文件核对一致仍可清理备份', async () => {
+  const h = harness();
+  h.sessions.set('session', {
+    id: 'session',
+    state: 'ready',
+    bytes: 10,
+    nextSeq: 2,
+    exportState: 'complete',
+    exportBytes: 14,
+    exportBlocks: ['a', 'b'],
+    exportStartedAt: Date.now() - 1000,
+    downloadId: 99,
+    name: 'x.m4a',
+  });
+  const proof = { id: 'session', bytes: 14, chunks: 2, verifiedAt: Date.now() };
+  const reply = await h.request('clean', { sessionId: 'session', proof });
+  assert.equal(reply.ok, true, reply.error);
+  assert.equal(h.sessions.has('session'), false);
+});
+
+test('等待定时开始时录音进程重启：恢复原静音，面板说明预约已取消', async () => {
+  const h = harness({ tabUrl: 'https://meet.example.com/abc' });
+  const reply = await h.request('start', { tabId: 1, startAt: Date.now() + 600_000 });
+  assert.equal(reply.ok, true, reply.error);
+  assert.ok(h.temporary.schedule, '记下预约');
+  h.tabUpdates.length = 0;
+  h.setState({ active: false });
+  await h.request('library');
+  assert.deepEqual(h.tabUpdates, [{ id: 1, muted: true }]);
+  const status = await h.request('status');
+  assert.match(status.data.scheduleIssue, /定时开始已取消/);
+  assert.equal(h.temporary.schedule, undefined);
+});
+
+test('未收尾的录音：保留原有说明；一段都没录到的标为失败而不是「待保存」', () => {
+  const kept = abandonedPatch(
+    { bytes: 10, issue: '麦克风没有打开，本场只录了网页声音', startedAt: 1 },
+    5,
+  );
+  assert.equal(kept.state, 'interrupted');
+  assert.match(kept.issue, /^麦克风没有打开.*；浏览器被关闭/);
+  const empty = abandonedPatch({ bytes: 0, startedAt: 1 }, 5);
+  assert.equal(empty.state, 'failed');
+  assert.match(empty.issue, /没有录到音频/);
 });

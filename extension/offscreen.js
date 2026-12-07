@@ -6,18 +6,32 @@ import {
   listLegacy,
   releaseExport,
   removeExportFile,
+  sweepExports,
 } from './exporter.js';
 const notify = (message) =>
   chrome.runtime.sendMessage({ target: 'background', ...message }).catch(() => {});
 const engine = new RecordingEngine({ notify });
-const ready = recoverAbandoned();
+// 启动时找回未收尾的录音，并清掉上一个录音进程留下的临时成品。
+// 失败不永久缓存：下一个请求会重试，而不是从此每个请求都报错。
+const prepare = () => recoverAbandoned().then(() => sweepExports().catch(() => 0));
+let ready = prepare();
 ready
   .then(() => notify({ type: 'engine-ready' }))
   .catch((error) => notify({ type: 'engine-error', error: error.message }));
+// 整理 5 小时录音要几十秒；期间每 10 秒给后台发一次消息，避免后台因空闲被浏览器回收。
+async function withHeartbeat(work) {
+  const timer = setInterval(() => notify({ type: 'export-alive' }), 10_000);
+  try {
+    return await work;
+  } finally {
+    clearInterval(timer);
+  }
+}
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender.id !== chrome.runtime.id || message?.target !== 'offscreen') return;
   (async () => {
     try {
+      ready = ready.catch(prepare);
       await ready;
       let data;
       switch (message.type) {
@@ -37,7 +51,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
           data = (await navigator.permissions.query({ name: 'microphone' })).state;
           break;
         case 'export':
-          data = await exportRecording(message.sessionId, message.token);
+          data = await withHeartbeat(exportRecording(message.sessionId, message.token));
           break;
         case 'legacy-list':
           data = await listLegacy();

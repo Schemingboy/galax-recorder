@@ -2,8 +2,9 @@
   width: auto;
   max-width: none;
 }
+/* 录音库和设置页共用同一宽度，只在这里定义。 */
 .library main {
-  max-width: 880px;
+  max-width: 720px;
   margin: 0 auto;
   padding: 40px 28px;
 }

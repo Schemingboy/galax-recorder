@@ -20,6 +20,7 @@
 !/tests/background.test.mjs
 !/tests/assets.test.mjs
 !/tests/mp4.test.mjs
+!/tests/exporter.test.mjs
 !/tests/browser-ui.mjs
 !/tests/browser-helpers.mjs
 !/extension/
@@ -48,7 +49,7 @@
 !/extension/microphone-settings.js
 !/extension/sites.js
 !/extension/silence.js
-!/extension/settings-silence.js
+!/extension/wheel.js
 !/extension/icons/
 /extension/icons/*
 !/extension/icons/source.svg

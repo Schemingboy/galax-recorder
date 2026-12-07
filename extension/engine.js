@@ -10,6 +10,13 @@ const CHUNK_MS = 5000;
 const MAX_QUEUED_BYTES = 16 * 1024 * 1024;
 const MAX_QUEUED_CHUNKS = 12;
 const errorText = (error) => error?.message || String(error);
+const STALL_ISSUE = '超过 30 秒没有收到新的录音数据';
+// 定时开始最远 12 小时；超过的视为无效输入。
+export const MAX_SCHEDULE_MS = 12 * 60 * 60 * 1000;
+const tabConstraints = (streamId) => ({
+  audio: { mandatory: { chromeMediaSource: 'tab', chromeMediaSourceId: streamId } },
+  video: false,
+});
 // 中断原因的用户可读说明；未列出的内部代号原样显示，便于排查。
 const STOP_REASONS = {
   'encoder-error': '编码出错',
@@ -42,17 +49,35 @@ export class RecordingEngine {
     acquire = (constraints) => navigator.mediaDevices.getUserMedia(constraints),
     acquireMicrophone = (constraints) => navigator.mediaDevices.getUserMedia(constraints),
     write = appendChunk,
+    stopTimeoutMs = 10_000,
   } = {}) {
     this.notify = notify;
+    this.stopTimeoutMs = stopTimeoutMs;
+    this.firing = null;
     this.acquire = acquire;
     this.acquireMicrophone = acquireMicrophone;
     this.write = write;
     this.current = null;
+    this.waiting = null;
     this.starting = false;
+    this.lastIssue = '';
   }
   state() {
+    const w = this.waiting;
+    if (w)
+      return {
+        active: true,
+        phase: 'waiting',
+        tabId: w.options.tabId,
+        title: w.options.title,
+        startAt: w.startAt,
+        monitor: w.monitor,
+        microphone: !!w.options.microphone,
+        silenceStopMinutes: normalizeSilenceMinutes(w.options.silenceStopMinutes),
+        issue: '',
+      };
     const s = this.current;
-    if (!s) return { active: false, starting: this.starting };
+    if (!s) return { active: false, starting: this.starting, issue: this.lastIssue };
     return {
       active: true,
       id: s.meta.id,
@@ -75,70 +100,221 @@ export class RecordingEngine {
       silenceStopMinutes: s.silence.minutes,
       silenceRemainingMs: s.silence.remainingMs,
       silenceMonitoring: s.silence.monitoring,
-      issue: s.issue || '',
+      silenceWaitingForSound: s.silence.waitingForSound,
+      issue: s.issue || s.note || '',
       gapCount: s.gaps,
       sourceEnded: s.stream.getTracks().every((t) => t.readyState === 'ended'),
     };
   }
-  async start({
-    streamId,
-    tabId,
-    title,
-    label,
-    monitor = false,
-    microphone = false,
-    microphoneDeviceId = '',
-    microphoneAutoGainControl = true,
-    silenceStopMinutes = 0,
-  }) {
+  // 有将来的开始时间就先接上网页、等到点再写入；否则立即开始。
+  // 浏览器只在用户点击时给出采集授权，到点后不能再去取，所以必须现在接上。
+  async start(options) {
+    if (this.starting || this.current || this.waiting) throw new Error('已有录音正在进行');
+    const startAt = Number(options.startAt) || 0;
+    if (startAt && startAt > Date.now() + MAX_SCHEDULE_MS) throw new Error('定时开始最远 12 小时');
+    this.lastIssue = '';
+    if (startAt > Date.now() + 1000) return this.arm(options, startAt);
+    return this.begin(options);
+  }
+  async openMicrophone(deviceId, autoGainControl) {
+    let microphoneStream;
+    try {
+      microphoneStream = await acquireWithTimeout(
+        this.acquireMicrophone,
+        microphoneConstraints(deviceId, autoGainControl),
+        '麦克风',
+      );
+    } catch (error) {
+      throw microphoneError(error);
+    }
+    if (!microphoneStream.getAudioTracks().some((t) => t.readyState === 'live')) {
+      microphoneStream.getTracks().forEach((t) => t.stop());
+      throw new Error('麦克风未提供有效音轨');
+    }
+    return microphoneStream;
+  }
+  async openTab(streamId) {
+    const stream = await acquireWithTimeout(this.acquire, tabConstraints(streamId), '标签页采集');
+    if (!stream.getAudioTracks().some((t) => t.readyState === 'live')) {
+      stream.getTracks().forEach((t) => t.stop());
+      throw new Error('标签页未提供有效音轨');
+    }
+    return stream;
+  }
+  async arm(options, startAt) {
+    this.starting = true;
+    let stream;
+    try {
+      // 采集 ID 只在几秒内有效，先接上网页。
+      stream = await this.openTab(options.streamId);
+      // 麦克风现在先试一次，有问题当场告诉用户；正式打开留到开始时，等待期间不占用。
+      if (options.microphone) {
+        const probe = await this.openMicrophone(
+          options.microphoneDeviceId,
+          options.microphoneAutoGainControl ?? true,
+        );
+        probe.getTracks().forEach((t) => t.stop());
+      }
+      if (!FORMATS.some((item) => MediaRecorder.isTypeSupported(item.mime)))
+        throw new Error('当前浏览器不支持录音编码');
+      const waiting = { options, stream, startAt, monitor: !!options.monitor };
+      // 采集会让网页在本机静音；等待期间也按「本机播放」把网页声放出来，和录制时一致。
+      try {
+        waiting.context = new AudioContext();
+        waiting.gain = waiting.context.createGain();
+        waiting.gain.gain.value = waiting.monitor ? 1 : 0;
+        waiting.context
+          .createMediaStreamSource(stream)
+          .connect(waiting.gain)
+          .connect(waiting.context.destination);
+        waiting.context.resume().catch(() => {});
+      } catch {
+        waiting.context?.close().catch(() => {});
+        waiting.context = waiting.gain = null;
+      }
+      stream.getTracks().forEach((track) =>
+        track.addEventListener('ended', () => {
+          if (this.waiting === waiting) this.cancel('网页已关闭，定时开始已取消');
+        }),
+      );
+      waiting.timer = setInterval(() => {
+        if (Date.now() >= waiting.startAt) this.fire(waiting);
+      }, 500);
+      this.waiting = waiting;
+      this.emit();
+      return this.state();
+    } catch (error) {
+      stream?.getTracks().forEach((t) => t.stop());
+      throw error;
+    } finally {
+      this.starting = false;
+    }
+  }
+  // 到点：沿用已接上的网页声音开始写入。麦克风此时打不开就只录网页并标明，
+  // 无人值守时至少保住网页声音（2026-12-08 用户决定）。
+  // 到点后打开麦克风、启动混音要几秒；这期间用户取消或网页关闭，同样作数（this.firing）。
+  fire(waiting) {
+    if (this.waiting !== waiting) return;
+    this.waiting = null;
+    this.firing = waiting;
+    clearInterval(waiting.timer);
+    waiting.context?.close().catch(() => {});
+    this.begin(
+      { ...waiting.options, monitor: waiting.monitor, scheduledAt: waiting.startAt },
+      waiting.stream,
+      () => waiting.aborted,
+    )
+      .catch((error) => {
+        if (waiting.aborted) this.lastIssue = waiting.abortIssue || '';
+        else {
+          this.lastIssue = '定时开始失败：' + errorText(error);
+          this.notifyCancelled(waiting, this.lastIssue);
+        }
+        this.emit();
+      })
+      .finally(() => {
+        if (this.firing === waiting) this.firing = null;
+      });
+  }
+  cancel(issue = '') {
+    const waiting = this.waiting;
+    if (!waiting) return null;
+    this.waiting = null;
+    clearInterval(waiting.timer);
+    waiting.stream.getTracks().forEach((t) => t.stop());
+    waiting.context?.close().catch(() => {});
+    this.lastIssue = issue;
+    const result = this.notifyCancelled(waiting, issue);
+    this.emit();
+    return result;
+  }
+  notifyCancelled(waiting, issue) {
+    const { tabId, restoreMuted, sourceOrigin } = waiting.options;
+    const result = { cancelled: true, tabId, restoreMuted: !!restoreMuted, sourceOrigin, issue };
+    this.notify({ type: 'engine-cancelled', ...result });
+    return result;
+  }
+  async begin(
+    {
+      streamId,
+      tabId,
+      title,
+      label,
+      monitor = false,
+      microphone = false,
+      microphoneDeviceId = '',
+      microphoneAutoGainControl = true,
+      silenceStopMinutes = 0,
+      restoreMuted = false,
+      sourceOrigin = '',
+      scheduledAt = 0,
+    },
+    preparedStream = null,
+    aborted = null,
+  ) {
     if (this.starting || this.current) throw new Error('已有录音正在进行');
     this.starting = true;
-    let stream, microphoneStream, mixContext, mixedStream, session, meta;
+    let stream = preparedStream,
+      microphoneStream,
+      mixContext,
+      mixedStream,
+      session,
+      meta,
+      note = '';
+    const checkAborted = () => {
+      if (aborted?.()) throw new Error('定时开始已取消');
+    };
     try {
+      // 采集 ID 只在几秒内有效，先接上网页，再开麦克风。
+      stream ||= await this.openTab(streamId);
       if (microphone) {
         try {
-          microphoneStream = await acquireWithTimeout(
-            this.acquireMicrophone,
-            microphoneConstraints(microphoneDeviceId, microphoneAutoGainControl),
-            '麦克风',
+          microphoneStream = await this.openMicrophone(
+            microphoneDeviceId,
+            microphoneAutoGainControl,
           );
         } catch (error) {
-          throw microphoneError(error);
+          // 手动开始时用户就在面前，失败就不开始；定时开始时只录网页并标明。
+          if (!scheduledAt) throw error;
+          note = '麦克风没有打开，本场只录了网页声音（' + errorText(error) + '）';
         }
-        if (!microphoneStream.getAudioTracks().some((t) => t.readyState === 'live'))
-          throw new Error('麦克风未提供有效音轨');
       }
-      stream = await acquireWithTimeout(
-        this.acquire,
-        {
-          audio: { mandatory: { chromeMediaSource: 'tab', chromeMediaSourceId: streamId } },
-          video: false,
-        },
-        '标签页采集',
-      );
+      checkAborted();
       if (!stream.getAudioTracks().some((t) => t.readyState === 'live'))
         throw new Error('标签页未提供有效音轨');
       let mixNodes;
       if (microphoneStream) {
-        mixContext = new AudioContext();
-        // 自动播放受限时 resume() 可能一直等待；检查实际状态，避免启动卡住。
-        mixContext.resume().catch(() => {});
-        for (let i = 0; i < 30 && mixContext.state !== 'running'; i++)
-          await new Promise((resolve) => setTimeout(resolve, 100));
-        if (mixContext.state !== 'running') throw new Error('浏览器未允许混音处理，请重新点击录制');
-        const destination = mixContext.createMediaStreamDestination();
-        const room = mixContext.createMediaStreamSource(stream),
-          mic = mixContext.createMediaStreamSource(microphoneStream);
-        const roomGain = mixContext.createGain(),
-          micGain = mixContext.createGain();
-        // 每路预留约 6 dB，避免两路满幅输入叠加后削波。
-        roomGain.gain.value = 0.5;
-        micGain.gain.value = 0.5;
-        room.connect(roomGain).connect(destination);
-        mic.connect(micGain).connect(destination);
-        mixedStream = destination.stream;
-        mixNodes = { room, mic, roomGain, micGain, destination };
+        try {
+          mixContext = new AudioContext();
+          // 自动播放受限时 resume() 可能一直等待；检查实际状态，避免启动卡住。
+          mixContext.resume().catch(() => {});
+          for (let i = 0; i < 30 && mixContext.state !== 'running'; i++)
+            await new Promise((resolve) => setTimeout(resolve, 100));
+          if (mixContext.state !== 'running')
+            throw new Error('浏览器未允许混音处理，请重新点击录制');
+          const destination = mixContext.createMediaStreamDestination();
+          const room = mixContext.createMediaStreamSource(stream),
+            mic = mixContext.createMediaStreamSource(microphoneStream);
+          const roomGain = mixContext.createGain(),
+            micGain = mixContext.createGain();
+          // 每路预留约 6 dB，避免两路满幅输入叠加后削波。
+          roomGain.gain.value = 0.5;
+          micGain.gain.value = 0.5;
+          room.connect(roomGain).connect(destination);
+          mic.connect(micGain).connect(destination);
+          mixedStream = destination.stream;
+          mixNodes = { room, mic, roomGain, micGain, destination };
+        } catch (error) {
+          // 定时开始时混音起不来，与麦克风打不开同样处理：只录网页并标明。
+          if (!scheduledAt) throw error;
+          microphoneStream.getTracks().forEach((t) => t.stop());
+          microphoneStream = null;
+          await mixContext?.close().catch(() => {});
+          mixContext = null;
+          note = '麦克风没有接入（' + errorText(error) + '），本场只录了网页声音';
+        }
       }
+      checkAborted();
       const format = FORMATS.find((item) => MediaRecorder.isTypeSupported(item.mime));
       if (!format) throw new Error('当前浏览器不支持录音编码');
       const mime = format.mime;
@@ -155,8 +331,11 @@ export class RecordingEngine {
         bytes: 0,
         nextSeq: 0,
         exportState: 'none',
-        issue: '',
+        issue: note,
         gapCount: 0,
+        restoreMuted: !!restoreMuted,
+        sourceOrigin: String(sourceOrigin || ''),
+        scheduledAt: scheduledAt || 0,
         microphone: !!microphoneStream,
         microphoneLabel: microphoneStream?.getAudioTracks()[0]?.label || '',
         microphoneSettings: microphoneStream ? microphoneInfo(microphoneStream) : null,
@@ -186,6 +365,8 @@ export class RecordingEngine {
         gaps: 0,
         monitor: !!monitor,
         issue: '',
+        // 不影响录音继续的说明（如定时开始时麦克风没打开），与中断原因分开保存。
+        note,
         failed: false,
         silence: new SilenceGuard(silenceStopMinutes),
       };
@@ -234,7 +415,7 @@ export class RecordingEngine {
         const idle = Date.now() - session.lastDataAt;
         if (idle > 30000 && !session.stallReported) {
           session.stallReported = true;
-          session.issue = '超过 30 秒没有收到新的录音数据';
+          session.issue = STALL_ISSUE;
           this.emit();
           try {
             session.recorder.requestData();
@@ -275,14 +456,18 @@ export class RecordingEngine {
   setupMeter(session) {
     try {
       session.context ||= new AudioContext();
-      session.source = session.context.createMediaStreamSource(
-        session.mixedStream || session.stream,
-      );
       session.analyser = session.context.createAnalyser();
       session.analyser.fftSize = 2048;
       session.gain = session.context.createGain();
       session.gain.gain.value = session.monitor ? 1 : 0;
-      session.source.connect(session.analyser);
+      if (session.mixNodes) {
+        // 混音时总电平直接取两路增益之和，不把混音输出再接回同一个 AudioContext。
+        session.mixNodes.roomGain.connect(session.analyser);
+        session.mixNodes.micGain.connect(session.analyser);
+      } else {
+        session.source = session.context.createMediaStreamSource(session.stream);
+        session.source.connect(session.analyser);
+      }
       // 只监听网页声音，本机麦克风不连接扬声器。
       session.monitorSource = session.mixNodes?.room || session.source;
       session.monitorSource.connect(session.gain).connect(session.context.destination);
@@ -338,6 +523,15 @@ export class RecordingEngine {
     }
   }
   async setMonitor(on) {
+    const waiting = this.waiting;
+    if (waiting) {
+      if (!waiting.gain) throw new Error('本机播放不可用');
+      if (on) await waiting.context.resume();
+      waiting.monitor = !!on;
+      waiting.gain.gain.value = on ? 1 : 0;
+      this.emit();
+      return this.state();
+    }
     const session = this.current;
     if (!session) throw new Error('当前没有录音');
     if (!session.context || !session.gain) throw new Error('监听不可用；录音仍继续');
@@ -351,11 +545,17 @@ export class RecordingEngine {
     return this.state();
   }
   enqueue(session, event) {
-    if (!event.data?.size || session.failed) return;
+    // 超时收尾后编码器才迟到的数据不再写入：录音已按已提交的部分结束。
+    if (!event.data?.size || session.failed || session.recorderAbandoned) return;
     const now = Date.now(),
       seq = session.nextSeq++;
     if (now - session.lastDataAt > CHUNK_MS * 3) session.gaps++;
     session.lastDataAt = now;
+    // 编码器短暂停滞后恢复：撤掉停滞提示。
+    if (session.stallReported) {
+      session.stallReported = false;
+      if (session.issue === STALL_ISSUE) session.issue = '';
+    }
     session.queuedBytes += event.data.size;
     session.queuedChunks++;
     session.queue = session.queue.then(async () => {
@@ -386,6 +586,16 @@ export class RecordingEngine {
     }
   }
   async stop(reason = 'user') {
+    // 还在等开始时间：停止＝取消预约，没有录音需要保存。
+    const cancelIssue = reason === 'source-ended' ? '网页已关闭，定时开始已取消' : '';
+    if (this.waiting) return this.cancel(cancelIssue);
+    // 已到点、正在打开麦克风或混音：取消同样作数，开始流程看到后放弃并释放采集。
+    if (this.firing && !this.current) {
+      const waiting = this.firing;
+      waiting.aborted = true;
+      waiting.abortIssue = cancelIssue;
+      return this.notifyCancelled(waiting, cancelIssue);
+    }
     const session = this.current;
     if (!session) return null;
     if (session.phase === 'stopping') return session.stopped;
@@ -397,13 +607,27 @@ export class RecordingEngine {
           ? '网页已关闭或不再提供声音'
           : '录音中断：' + (STOP_REASONS[reason] || reason);
     this.emit();
-    if (session.recorder.state !== 'inactive') session.recorder.stop();
-    else this.finish(session).then(session.resolveStopped, session.resolveStopped);
+    const finishNow = () =>
+      this.finish(session).then(session.resolveStopped, session.resolveStopped);
+    try {
+      if (session.recorder.state !== 'inactive') session.recorder.stop();
+      else finishNow();
+    } catch {
+      finishNow();
+    }
+    // 编码器卡死时可能永远等不到 onstop；超时就按已提交的部分收尾，不让停止一直挂着。
+    session.stopTimer = setTimeout(() => {
+      if (session.finishing) return;
+      session.recorderAbandoned = true;
+      session.issue ||= '编码器没有正常结束，已按已写入的部分收尾';
+      finishNow();
+    }, this.stopTimeoutMs);
     return session.stopped;
   }
   async finish(session) {
     if (session.finishing) return session.finishing;
     session.finishing = (async () => {
+      clearTimeout(session.stopTimer);
       clearInterval(session.watchdog);
       clearInterval(session.meter);
       // onstop 在最后一次 dataavailable 之后触发，必须等最后一片也提交完成。
@@ -419,7 +643,7 @@ export class RecordingEngine {
             ? 'interrupted'
             : 'ready',
         endedAt: Date.now(),
-        issue: session.issue,
+        issue: [session.note, session.issue].filter(Boolean).join('；'),
         gapCount: session.gaps,
         stopReason: session.reason || 'user',
       };

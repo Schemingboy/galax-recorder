@@ -18,7 +18,7 @@ export function duration(ms) {
 }
 export function statusLabel(session) {
   if (['starting', 'recording', 'stopping'].includes(session.state))
-    return session.state === 'stopping' ? '收尾中' : '录制中';
+    return session.state === 'stopping' ? '保存中' : '录制中';
   if (session.exportState === 'preparing') return '保存中';
   if (session.exportState === 'downloading') return '保存中';
   if (session.exportState === 'interrupted') return '保存失败';

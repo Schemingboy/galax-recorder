@@ -66,8 +66,9 @@ function render(items) {
       meta.append(element('span', duration(session.endedAt - session.startedAt)));
     meta.append(element('span', size(session.exportBytes || session.bytes)));
     if (session.state !== 'legacy')
-      meta.append(element('span', session.microphone ? '网页 + 我的声音' : '网页声音'));
-    if (session.stopReason === 'silence-timeout') meta.append(element('span', '无声自动结束'));
+      meta.append(element('span', session.microphone ? '网页 + 麦克风' : '网页'));
+    if (session.scheduledAt) meta.append(element('span', '定时开始'));
+    if (session.stopReason === 'silence-timeout') meta.append(element('span', '无声停止'));
     row.append(meta);
     const notes = document.createDocumentFragment();
     const active = ['recording', 'starting', 'stopping'].includes(session.state),
@@ -99,7 +100,9 @@ function render(items) {
           ),
         );
     }
-    const issue = friendlyIssue(session.exportError || session.issue);
+    const issue = friendlyIssue(
+      session.exportError || [session.issue, session.exportNote].filter(Boolean).join('；'),
+    );
     if (!active && !session.bytes && session.state === 'failed') {
       notes.append(element('p', '本次没有可找回的录音', 'issue'));
       const help = element('details', null, 'recovery-help');

@@ -2,14 +2,29 @@
 // 只重排文件结构、补齐时长与索引，不重新编码音频。
 // 末尾不完整的分片（崩溃或断电时可能出现）会被舍弃，其余样本照常保留。
 
-const CONTAINERS = new Set(['moov', 'trak', 'mdia', 'minf', 'stbl', 'mvex', 'moof', 'traf']);
 const MAX_HEADER_READ = 4 * 1024 * 1024;
+// 顺序扫描按 8 MB 窗口读取：5 小时录音有 7000 多个 box，逐个读 Blob 会慢一个数量级。
+const READ_WINDOW = 8 * 1024 * 1024;
+// 写出时攒到约 4 MB 再写一次。
+const WRITE_BATCH = 4 * 1024 * 1024;
 
 const text = (bytes, at) =>
   String.fromCharCode(bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]);
 
 async function readBytes(blob, start, end) {
   return new Uint8Array(await blob.slice(start, end).arrayBuffer());
+}
+
+function windowReader(blob) {
+  let base = 0,
+    cache = new Uint8Array(0);
+  return async (start, end) => {
+    if (start >= base && end <= base + cache.length)
+      return cache.subarray(start - base, end - base);
+    base = start;
+    cache = await readBytes(blob, start, Math.min(blob.size, Math.max(end, start + READ_WINDOW)));
+    return cache.subarray(0, end - start);
+  };
 }
 
 function u64(view, at) {
@@ -149,11 +164,13 @@ function parseFragment(bytes, moofStart, init) {
 // 扫描整段分片 MP4，取得音轨描述与全部完整样本。
 export async function scanFragmented(blob) {
   let at = 0,
-    init = null;
+    init = null,
+    damaged = 0;
   const samples = [];
+  const read = windowReader(blob);
   while (at + 8 <= blob.size) {
-    const head = await readBytes(blob, at, Math.min(blob.size, at + 16));
-    const view = new DataView(head.buffer);
+    const head = await read(at, Math.min(blob.size, at + 16));
+    const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
     let size = view.getUint32(0);
     if (size === 1 && head.length >= 16) size = u64(view, 8);
     else if (size === 0) size = blob.size - at;
@@ -161,9 +178,20 @@ export async function scanFragmented(blob) {
     const type = text(head, 4);
     if (type === 'moov' || type === 'moof') {
       if (size > MAX_HEADER_READ) throw new Error('录音索引过大');
-      const bytes = await readBytes(blob, at, at + size);
+      const bytes = await read(at, at + size);
       if (type === 'moov') init = parseInit(bytes, boxes(bytes)[0]);
-      else if (init) samples.push(...parseFragment(bytes, at, init));
+      else if (init) {
+        // 单个分片损坏（字段残缺、样本位置为负）只跳过这一段，不让整场保存失败。
+        let parsed;
+        try {
+          parsed = parseFragment(bytes, at, init);
+          if (parsed.some((sample) => sample.offset < 0)) throw new Error('样本位置无效');
+        } catch {
+          damaged++;
+          parsed = [];
+        }
+        for (const sample of parsed) samples.push(sample);
+      }
     }
     at += size;
   }
@@ -176,7 +204,9 @@ export async function scanFragmented(blob) {
     samples[keep].offset + samples[keep].size <= blob.size
   )
     keep++;
-  return { init, samples: samples.slice(0, keep), dropped: samples.length - keep };
+  const dropped = samples.length - keep;
+  samples.length = keep;
+  return { init, samples, dropped, damaged };
 }
 
 // ---- 输出 ----
@@ -312,7 +342,7 @@ function buildMoov(init, samples, chunks, duration) {
 
 // 生成普通 M4A。write(part) 依次接收 Uint8Array 或 Blob；返回总字节数与时长。
 export async function finalizeFragmented(blob, write) {
-  const { init, samples, dropped } = await scanFragmented(blob);
+  const { init, samples, dropped, damaged } = await scanFragmented(blob);
   if (!samples.length) throw new Error('录音中没有完整的音频样本');
   const ftyp = box(
     'ftyp',
@@ -340,12 +370,24 @@ export async function finalizeFragmented(blob, write) {
   const moov = buildMoov(init, samples, chunks, duration);
   await write(ftyp);
   await write(mdatHeader);
-  for (const c of chunks) await write(blob.slice(c.source, c.source + c.bytes));
+  let batch = [],
+    batchBytes = 0;
+  for (const c of chunks) {
+    batch.push(blob.slice(c.source, c.source + c.bytes));
+    batchBytes += c.bytes;
+    if (batchBytes >= WRITE_BATCH) {
+      await write(new Blob(batch));
+      batch = [];
+      batchBytes = 0;
+    }
+  }
+  if (batch.length) await write(new Blob(batch));
   await write(moov);
   return {
     size: output + moov.length,
     seconds: duration / init.timescale,
     samples: samples.length,
     dropped,
+    damaged,
   };
 }

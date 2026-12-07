@@ -91,7 +91,7 @@ function fragment(seq, samples) {
           0x301,
           u32(samples.length),
           u32(offset),
-          ...samples.flatMap((s) => [u32(s.duration), u32(s.data.length)]),
+          Buffer.concat(samples.flatMap((s) => [u32(s.duration), u32(s.data.length)])),
         ),
       ),
     );
@@ -202,4 +202,43 @@ test('没有音轨描述或没有样本时拒绝导出', async () => {
   await assert.rejects(finalize(init()), /没有完整的音频样本/);
   const scan = await scanFragmented(new Blob([init()]));
   assert.equal(scan.samples.length, 0);
+});
+
+// 把某个分片 trun 的样本数改大，模拟分片内部字段残缺。
+function corruptCount(frag) {
+  const out = Buffer.from(frag);
+  const at = out.indexOf('trun', 0, 'latin1');
+  out.writeUInt32BE(999, at + 8);
+  return out;
+}
+// 把某个分片的 data_offset 改成远超开头的负数。
+function negativeOffset(frag) {
+  const out = Buffer.from(frag);
+  const at = out.indexOf('trun', 0, 'latin1');
+  out.writeInt32BE(-1_000_000, at + 12);
+  return out;
+}
+const third = [sample(6, 260), sample(7, 270)];
+
+test('中间一个分片损坏只跳过这一段，前后音频照常保留', async () => {
+  for (const damage of [corruptCount, negativeOffset]) {
+    const input = Buffer.concat([
+      init(),
+      fragment(1, first),
+      damage(fragment(2, second)),
+      fragment(3, third),
+    ]);
+    const { info, out } = await finalize(input);
+    assert.equal(info.samples, first.length + third.length, damage.name);
+    assert.equal(info.damaged, 1, damage.name);
+    // 保留下来的音频字节原样在成品里，跳过的那段不在。
+    for (const s of [...first, ...third]) assert.ok(out.includes(s.data), damage.name);
+    assert.ok(!out.includes(second[0].data), damage.name);
+  }
+});
+
+test('大量样本的分片逐个收集，不因展开参数而栈溢出', async () => {
+  const many = Array.from({ length: 200_000 }, () => sample(9, 1));
+  const { info } = await finalize(Buffer.concat([init(), fragment(1, many)]));
+  assert.equal(info.samples, 200_000);
 });

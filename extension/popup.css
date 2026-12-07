@@ -68,39 +68,44 @@ h1 {
   font-weight: 650;
   letter-spacing: 0.02em;
 }
-h1 span {
-  display: block;
-  font-size: 11px;
-  line-height: 1.3;
+/* 右上角状态，与左侧产品名对称；没事可说时不出现。 */
+.state {
+  margin: 0 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
   color: var(--secondary);
-  font-weight: 400;
-  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
 }
 #state-dot {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   background: var(--secondary);
   border-radius: 50%;
   flex: none;
 }
-/* 唯一的状态点：红＝录制中，绿＝就绪，橙＝需要处理，灰＝不可录或处理中。 */
-#state-dot[data-tone='ready'] {
-  background: var(--ok);
+/* 红实心＝录制中，红空心＝等待定时开始，橙＝需要处理，灰＝不支持或保存中。 */
+#state-dot[data-tone='recording'] {
+  background: var(--accent);
+}
+#state-dot[data-tone='waiting'] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--accent);
 }
 #state-dot[data-tone='warning'] {
   background: var(--warning);
 }
-.transport {
-  padding: 28px 0 20px;
-  text-align: center;
+.state:has([data-tone='recording']),
+.state:has([data-tone='waiting']) {
+  color: var(--accent);
 }
-.state-line {
-  min-height: 22px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
+.state:has([data-tone='warning']) {
+  color: var(--warning);
+}
+.transport {
+  padding: 22px 0 20px;
+  text-align: center;
 }
 .elapsed {
   font-size: 36px;
@@ -144,7 +149,8 @@ h1 span {
   overflow: hidden;
 }
 @media (prefers-reduced-motion: reduce) {
-  .meter-fill {
+  .meter-fill,
+  .wheel-track {
     transition: none;
   }
 }
@@ -178,19 +184,38 @@ h1 span {
   border-radius: 50%;
   background: currentColor;
 }
-body[data-recording='true'] .record-symbol {
+/* 主按钮：录制＝圆点，预约＝空心圆点，停止＝方块，取消＝描边按钮。 */
+.record[data-kind='stop'] .record-symbol {
   border-radius: 2px;
 }
-body[data-recording='true'] #state-dot {
-  background: var(--accent);
+.record[data-kind='schedule'] .record-symbol {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.6px currentColor;
+}
+.record[data-kind='cancel'] {
+  background: transparent;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.record[data-kind='cancel']:not(:disabled):hover {
+  background: var(--surface);
+}
+.record[data-kind='cancel'] .record-symbol {
+  display: none;
 }
 body[data-recording='true'] .elapsed {
   color: var(--accent);
 }
+body[data-waiting='true'] .elapsed {
+  color: var(--secondary);
+}
+/* 开关与轮盘同用两列，上下对齐。 */
 .toggles {
-  display: flex;
-  justify-content: center;
-  gap: 32px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  justify-items: center;
+  align-items: start;
   margin-top: 16px;
 }
 .toggles label {
@@ -212,8 +237,70 @@ body[data-recording='true'] .elapsed {
   color: var(--secondary);
   cursor: default;
 }
+/* 两个轮盘：左边定时开始、右边无声停止，起止对称。 */
+.dials {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 14px;
+}
+.dial {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.dial-label {
+  font-size: 12px;
+}
+.wheel {
+  position: relative;
+  width: 100%;
+  height: 78px;
+  overflow: hidden;
+  border-radius: 8px;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+  outline-offset: 2px;
+  -webkit-mask-image: linear-gradient(transparent, #000 34%, #000 66%, transparent);
+  mask-image: linear-gradient(transparent, #000 34%, #000 66%, transparent);
+}
+/* 中间一行是选中值，用一条浅底标出。 */
+.wheel::before {
+  content: '';
+  position: absolute;
+  inset: 26px 0;
+  background: var(--surface);
+  border-radius: 6px;
+}
+.wheel-track {
+  position: relative;
+  transition: transform 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.wheel[data-dragging] .wheel-track {
+  transition: none;
+}
+.wheel-item {
+  height: 26px;
+  line-height: 26px;
+  font-size: 13px;
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.wheel-item[data-selected] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.wheel[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.5;
+}
+.dial:has(.wheel[aria-disabled='true']) .dial-label {
+  color: var(--secondary);
+}
 .silence-status {
-  margin: 8px 0 0;
+  margin: 12px 0 0;
   color: var(--secondary);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -223,11 +310,17 @@ body[data-recording='true'] .elapsed {
   gap: 8px;
   margin-top: 10px;
 }
+.toggle-cell {
+  display: grid;
+  justify-items: center;
+  width: 100%;
+  min-width: 0;
+}
 .microphone-source {
   display: block;
-  width: 100%;
-  margin-top: 6px;
-  padding: 6px 0;
+  max-width: 100%;
+  margin-top: -4px;
+  padding: 2px 6px;
   border: 0;
   background: none;
   color: var(--secondary);
@@ -249,7 +342,7 @@ body[data-recording='true'] .elapsed {
   font-size: 11px;
 }
 .input-levels span {
-  width: 28px;
+  width: 40px;
   text-align: left;
 }
 .input-levels .meter-track {
@@ -262,35 +355,53 @@ body[data-recording='true'] .elapsed {
 .input-levels .meter-fill {
   inset: 8px 0;
 }
-.file {
+/* 底部只放两个去处：左录音库（带最近一条的状态），右设置。 */
+.footer {
+  display: flex;
+  align-items: center;
+  border-top: 1px solid var(--line);
+}
+.file,
+.settings {
   display: flex;
   align-items: center;
   gap: 9px;
-  width: 100%;
   min-height: 52px;
   padding: 12px 0;
   background: none;
   border: 0;
-  border-top: 1px solid var(--line);
   text-align: left;
+  font-size: 12px;
 }
-.file svg {
-  width: 21px;
-  height: 21px;
+.file {
+  flex: 1;
+  min-width: 0;
+}
+.settings {
+  flex: none;
+  padding-left: 16px;
+}
+.file svg,
+.settings svg {
+  width: 20px;
+  height: 20px;
   flex: none;
 }
 #file-label {
+  flex: none;
+}
+#file-state {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 12px;
-}
-#file-state {
   font-size: 11px;
   color: var(--secondary);
-  flex: none;
+}
+.settings:hover span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .file:disabled {
   color: var(--secondary);
