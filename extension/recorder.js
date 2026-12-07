@@ -54,22 +54,22 @@ function render(items) {
     const row = element('article', null, 'recording');
     row.dataset.id = session.id;
     const top = element('div', null, 'recording-top'),
-      title = element('h2', session.title || '杜康坊录音'),
+      title = element('h2', session.title || '网页录音'),
       state = element('span', statusLabel(session), 'state');
     state.dataset.complete = String(session.exportState === 'complete');
     top.append(title, state);
-    row.append(top);
+    // 顺序：是什么（标题、状态）→ 在哪（文件名）→ 多长多大 → 要处理什么 → 能做什么。
+    row.append(top, element('p', session.name, 'filename'));
     const meta = element('div', null, 'meta');
-    meta.append(
-      element('span', localDate(session.startedAt)),
-      element('span', size(session.exportBytes || session.bytes)),
-    );
+    meta.append(element('span', localDate(session.startedAt)));
     if (session.endedAt)
       meta.append(element('span', duration(session.endedAt - session.startedAt)));
+    meta.append(element('span', size(session.exportBytes || session.bytes)));
     if (session.state !== 'legacy')
-      meta.append(element('span', session.microphone ? '房间 + 我的声音' : '房间声音'));
+      meta.append(element('span', session.microphone ? '网页 + 我的声音' : '网页声音'));
     if (session.stopReason === 'silence-timeout') meta.append(element('span', '无声自动结束'));
     row.append(meta);
+    const notes = document.createDocumentFragment();
     const active = ['recording', 'starting', 'stopping'].includes(session.state),
       working =
         pending.has(session.id) || ['preparing', 'downloading'].includes(session.exportState);
@@ -77,7 +77,7 @@ function render(items) {
     if (session.bytes && !active) {
       actions.append(
         button(
-          session.exportState === 'interrupted' ? '重试' : '导出',
+          ['interrupted', 'complete'].includes(session.exportState) ? '重新保存' : '保存',
           () => operate('export', session.id),
           working,
         ),
@@ -99,11 +99,34 @@ function render(items) {
           ),
         );
     }
-    row.append(actions);
+    const issue = friendlyIssue(session.exportError || session.issue);
+    if (!active && !session.bytes && session.state === 'failed') {
+      notes.append(element('p', '本次没有可找回的录音', 'issue'));
+      const help = element('details', null, 'recovery-help');
+      help.open = expanded.has(session.id);
+      help.append(element('summary', '检查'));
+      help.append(
+        element(
+          'p',
+          session.microphone
+            ? '回到网页检查声音，并确认麦克风设备。重新短录后回听。'
+            : '回到网页确认正在播放声音。重新短录后回听。',
+        ),
+      );
+      if (session.microphone) {
+        const controls = element('div', null, 'utility');
+        controls.append(button('设置', () => operate('open-microphone', session.id)));
+        help.append(controls);
+      }
+      if (issue) help.append(element('p', issue, 'detail-note'));
+      notes.append(help);
+    } else if (issue) notes.append(element('p', issue, 'issue'));
+    row.append(notes);
+    if (actions.childElementCount) row.append(actions);
     if (cleanupId === session.id) {
       const cleanup = element('div', null, 'cleanup'),
         choices = element('div', null, 'utility');
-      cleanup.append(element('span', '选择已保存的原始录音，核对后清理本地备份。'));
+      cleanup.append(element('span', '选中已保存的录音文件，核对一致后清理备份。'));
       choices.append(
         button(
           '选择',
@@ -121,7 +144,7 @@ function render(items) {
     if (confirmId === session.id) {
       const cleanup = element('div', null, 'cleanup'),
         choices = element('div', null, 'utility');
-      cleanup.append(element('span', '文件内容吻合。清理本地备份，已保存的文件会保留。'));
+      cleanup.append(element('span', '核对一致。清理备份后，录音文件仍保留。'));
       choices.append(
         button('保留', closeCleanup, working),
         button(
@@ -136,29 +159,6 @@ function render(items) {
       cleanup.append(choices);
       row.append(cleanup);
     }
-    const issue = friendlyIssue(session.exportError || session.issue);
-    if (!active && !session.bytes && session.state === 'failed') {
-      row.append(element('p', '本次没有可恢复的录音', 'issue'));
-      const help = element('details', null, 'recovery-help');
-      help.open = expanded.has(session.id);
-      help.append(element('summary', '检查'));
-      help.append(
-        element(
-          'p',
-          session.microphone
-            ? '回到房间检查声音，并确认麦克风设备。重新短录后回听。'
-            : '回到房间确认网页正在播放声音。重新短录后回听。',
-        ),
-      );
-      if (session.microphone) {
-        const controls = element('div', null, 'utility');
-        controls.append(button('麦克风', () => operate('open-microphone', session.id)));
-        help.append(controls);
-      }
-      if (issue) help.append(element('p', issue, 'detail-note'));
-      row.append(help);
-    } else if (issue) row.append(element('p', issue, 'issue'));
-    row.append(element('p', session.name, 'filename'));
     fragment.append(row);
   }
   $('recordings').replaceChildren(fragment);

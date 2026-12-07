@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>杜康坊录音机</title>
+    <title>拾音</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
@@ -22,10 +22,7 @@
           <circle cx="14" cy="12" r="4" stroke="currentColor" stroke-width="1.6" />
           <path d="M10 20h8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
         </svg>
-        <h1>杜康坊<span>录音机</span></h1>
-        <span class="connection" id="connection"
-          ><i aria-hidden="true"></i><span id="connection-label">连接中</span></span
-        >
+        <h1>拾音</h1>
       </header>
       <section class="transport" aria-label="录制控制">
         <div class="state-line" role="status" aria-live="polite">
@@ -40,45 +37,26 @@
           high="-6"
           optimum="-24"
           value="-100"
-          aria-label="输入声音电平"
-          title="输入声音电平"
+          aria-label="音量"
         ></meter>
         <button id="record" class="record" disabled>
           <span class="record-symbol" aria-hidden="true"></span><span id="record-label">录制</span>
         </button>
         <div class="toggles">
-          <label title="将本机麦克风与房间声音录进同一个文件；与网页的关麦按钮独立"
-            ><input id="microphone" type="checkbox" disabled /><span>我的声音</span></label
-          >
-          <label title="播放房间声音；关闭只影响播放，不影响录制；不会回放自己的麦克风"
-            ><input id="monitor" type="checkbox" disabled /><span>播放房间声</span></label
-          >
-        </div>
-        <div class="silence-setting">
-          <label for="silence-stop">无声停录</label>
-          <select
-            id="silence-stop"
-            disabled
-            title="两路声音持续低于检测阈值后自动停止并下载；恢复声音重新计时。停止录音后可更改。"
-          >
-            <option value="0">关闭</option>
-            <option value="10">10 分钟</option>
-            <option value="20">20 分钟</option>
-            <option value="30">30 分钟</option>
-            <option value="60">60 分钟</option>
-          </select>
+          <label><input id="microphone" type="checkbox" disabled /><span>我的声音</span></label>
+          <label><input id="monitor" type="checkbox" disabled /><span>播放网页声</span></label>
         </div>
         <p id="silence-status" class="silence-status" role="timer" hidden></p>
         <button id="microphone-source" class="microphone-source" hidden></button>
         <div id="inputs" class="input-levels" hidden>
           <label
-            ><span>房间</span
+            ><span>网页</span
             ><meter
               id="room-level"
               min="-100"
               max="0"
               value="-100"
-              aria-label="房间声音电平"
+              aria-label="网页声音电平"
             ></meter
           ></label>
           <label
@@ -94,7 +72,7 @@
         </div>
       </section>
       <p id="notice" class="notice" role="status" hidden></p>
-      <button id="file" class="file" title="打开录音库">
+      <button id="file" class="file">
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path
             d="M4 6h6l2 2h8v11H4V6Z"
@@ -136,7 +114,7 @@
           </div>
         </dl>
         <div class="utility">
-          <button id="refresh">刷新</button><button id="microphone-settings">麦克风</button>
+          <button id="refresh">刷新</button><button id="microphone-settings">设置</button>
         </div>
       </details>
     </main>

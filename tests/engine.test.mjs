@@ -246,4 +246,8 @@ test('优先录 AAC 分片 MP4，文件名用本机时间', async () => {
   );
   const time = new Date(2026, 11, 2, 14, 6).getTime();
   assert.equal(recordingName(time, 'cd5fc790-0000', 'm4a'), '杜康坊-2026-12-02-1406-cd5f.m4a');
+  assert.equal(
+    recordingName(time, 'cd5fc790-0000', 'm4a', 'bilibili'),
+    'bilibili-2026-12-02-1406-cd5f.m4a',
+  );
 });

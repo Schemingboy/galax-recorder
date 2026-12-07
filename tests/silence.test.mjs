@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SilenceGuard, normalizeSilenceMinutes } from '../extension/silence.js';
-import { isRoomUrl } from '../extension/sites.js';
+import { isRoomUrl, isCapturableUrl, siteLabel, sourceOrigin } from '../extension/sites.js';
 
 function samples(guard, start, end, levels = [-90], step = 250) {
   let stopped = false;
@@ -79,4 +79,50 @@ test('站点只接受明确的 HTTPS 主机，拒绝伪造域名和特殊协议'
   }
   assert.equal(isRoomUrl('https://galax.lonelyreader.com/room?id=123'), true);
   assert.equal(isRoomUrl('https://astria.lonelyreader.com/room'), true);
+});
+
+test('任意普通网页可录；内部页、扩展页、商店页不可录', () => {
+  for (const value of [
+    'https://www.bilibili.com/video/BV1',
+    'http://localhost:8080/',
+    'https://meeting.tencent.com/dm/abc',
+    'https://galax.lonelyreader.com/room',
+    'https://chrome.google.com/search',
+    'file:///C:/music/a.html',
+  ])
+    assert.equal(isCapturableUrl(value), true, value);
+  for (const value of [
+    undefined,
+    '',
+    'not a URL',
+    'chrome://settings',
+    'edge://settings',
+    'chrome-extension://abc/popup.html',
+    'about:blank',
+    'data:text/html,hi',
+    'view-source:https://example.com',
+    'https://chromewebstore.google.com/detail/x',
+    'https://chrome.google.com/webstore/detail/x',
+  ])
+    assert.equal(isCapturableUrl(value), false, String(value));
+});
+
+test('站点名：房间沿用杜康坊，其他网页取网站主体名，不带 .com 等后缀', () => {
+  const cases = {
+    'https://galax.lonelyreader.com/room': '杜康坊',
+    'https://www.bilibili.com/video/1': 'bilibili',
+    'https://bilibili.com/': 'bilibili',
+    'https://meeting.tencent.com/dm/abc': 'tencent',
+    'https://news.sina.com.cn/a': 'sina',
+    'https://www.bbc.co.uk/news': 'bbc',
+    'https://zoom.us/j/1': 'zoom',
+    'http://localhost:3000/': 'localhost',
+    'http://192.168.1.5:8080/': '192.168.1.5',
+    'file:///C:/a.html': '本地文件',
+    nonsense: '录音',
+  };
+  for (const [url, label] of Object.entries(cases)) assert.equal(siteLabel(url), label, url);
+  for (const url of Object.keys(cases)) assert.doesNotMatch(siteLabel(url), /\.(com|cn|uk|us)$/);
+  assert.equal(sourceOrigin('https://www.bilibili.com/a?b'), 'https://www.bilibili.com');
+  assert.notEqual(sourceOrigin('https://example.com/'), sourceOrigin('https://www.bilibili.com/'));
 });

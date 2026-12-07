@@ -76,15 +76,6 @@ h1 span {
   font-weight: 400;
   letter-spacing: 0.08em;
 }
-.connection {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--secondary);
-  font-size: 11px;
-}
-.connection i,
 #state-dot {
   width: 6px;
   height: 6px;
@@ -92,8 +83,12 @@ h1 span {
   border-radius: 50%;
   flex: none;
 }
-.connection[data-ready='true'] i {
+/* 唯一的状态点：红＝录制中，绿＝就绪，橙＝需要处理，灰＝不可录或处理中。 */
+#state-dot[data-tone='ready'] {
   background: var(--ok);
+}
+#state-dot[data-tone='warning'] {
+  background: var(--warning);
 }
 .transport {
   padding: 28px 0 20px;
@@ -147,33 +142,6 @@ h1 span {
   height: 1px;
   clip-path: inset(50%);
   overflow: hidden;
-}
-.meter-tip {
-  position: absolute;
-  z-index: 5;
-  left: 0;
-  bottom: calc(100% + 2px);
-  width: max-content;
-  max-width: 100%;
-  padding: 6px 9px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--paper);
-  color: var(--ink);
-  font-size: 12px;
-  font-weight: 400;
-  text-align: left;
-  visibility: hidden;
-  pointer-events: none;
-}
-.meter-track:focus-visible:not([data-dismissed]) .meter-tip {
-  visibility: visible;
-}
-@media (hover: hover) and (pointer: fine) {
-  .meter-track:hover:not([data-dismissed]) .meter-tip {
-    visibility: visible;
-    pointer-events: auto;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .meter-fill {
@@ -243,26 +211,6 @@ body[data-recording='true'] .elapsed {
 .toggles label:has(input:disabled) {
   color: var(--secondary);
   cursor: default;
-}
-.silence-setting {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 12px;
-  font-size: 12px;
-}
-.silence-setting select {
-  max-width: 160px;
-  min-height: 32px;
-  padding: 4px 8px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--paper);
-  color: var(--ink);
-}
-.silence-setting select:disabled {
-  color: var(--secondary);
 }
 .silence-status {
   margin: 8px 0 0;
@@ -355,11 +303,9 @@ body[data-recording='true'] .elapsed {
 .file[data-complete='true'] #file-state {
   color: var(--ok);
 }
+/* 需要处理的提示：三个页面同一样式，橙色一行字。 */
 .notice {
-  padding: 10px 12px;
   margin: 0 0 14px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
   color: var(--warning);
   font-size: 12px;
   overflow-wrap: anywhere;

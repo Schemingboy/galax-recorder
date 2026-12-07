@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "杜康坊录音机",
-  "version": "2.4.0",
-  "description": "点击录制房间声音，可加入自己的麦克风。支持无声自动停录、本地保存与中断恢复。",
+  "name": "拾音",
+  "version": "2.5.0",
+  "description": "网页录音：一键录下当前网页的声音，可加入自己的麦克风。本地保存，中断后可找回。",
   "minimum_chrome_version": "116",
   "permissions": [
     "activeTab",
@@ -27,7 +27,7 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "杜康坊录音机",
+    "default_title": "拾音",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png"

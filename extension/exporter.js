@@ -16,12 +16,12 @@ export async function exportRecording(id, token) {
 async function build(id, token) {
   const session = await getSession(id);
   if (!session || ACTIVE_STATES.has(session.state)) throw new Error('录音尚未完成');
-  if (!session.bytes || !session.nextSeq) throw new Error('没有可导出的音频分片');
+  if (!session.bytes || !session.nextSeq) throw new Error('没有可保存的音频');
   const finalize = fragmentedMp4(session);
   const blobs = [];
   for (let seq = 0; seq < session.nextSeq; seq++) {
     const chunk = await getChunk(id, seq);
-    if (!chunk?.blob?.size) throw new Error(`暂存缺少第 ${seq + 1} 片，已停止导出`);
+    if (!chunk?.blob?.size) throw new Error(`备份缺少第 ${seq + 1} 段，已停止保存`);
     blobs.push(chunk.blob);
   }
   const recorded = new Blob(blobs);
@@ -46,7 +46,7 @@ async function build(id, token) {
     throw error;
   }
   const file = await fileHandle.getFile();
-  if (file.size !== size) throw new Error('导出文件大小校验失败');
+  if (file.size !== size) throw new Error('录音文件大小校验失败');
   const blocks = finalize ? await blockDigests(file) : undefined;
   const url = URL.createObjectURL(file);
   urls.set(id, { url, token });

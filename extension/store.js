@@ -68,7 +68,7 @@ export async function updateSession(id, change) {
     read = store.get(id);
   read.onsuccess = () => {
     try {
-      if (!read.result) throw new Error('找不到录音暂存');
+      if (!read.result) throw new Error('找不到这条录音的备份');
       result = typeof change === 'function' ? change(read.result) : { ...read.result, ...change };
       store.put(result);
     } catch (error) {
@@ -130,7 +130,7 @@ export async function recoverAbandoned() {
       await updateSession(session.id, {
         state: 'interrupted',
         endedAt: session.lastCommittedAt || session.startedAt,
-        issue: '录音进程中断；已提交的部分仍可导出',
+        issue: '浏览器被关闭或录音进程中断；已录部分会自动保存',
         recoveredAt: Date.now(),
       });
   }
@@ -144,7 +144,7 @@ export async function removeSession(id) {
   read.onsuccess = () => {
     const session = read.result;
     if (!session || ACTIVE_STATES.has(session.state) || session.exportState !== 'complete') {
-      failure = new Error('只能清理已确认导出的非活动录音');
+      failure = new Error('只能清理已确认保存的录音');
       tx.abort();
       return;
     }

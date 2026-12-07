@@ -6,7 +6,7 @@ import {
   removeSession,
   ACTIVE_STATES,
 } from './store.js';
-import { isRoomUrl as roomUrl } from './sites.js';
+import { isRoomUrl as roomUrl, isCapturableUrl, siteLabel, sourceOrigin } from './sites.js';
 import { SILENCE_OPTIONS, normalizeSilenceMinutes } from './silence.js';
 const ROOT = chrome.runtime.getURL('');
 let creatingOffscreen;
@@ -76,7 +76,7 @@ async function ensureOffscreen() {
 async function engine(type, values = {}) {
   await ensureOffscreen();
   const reply = await chrome.runtime.sendMessage({ target: 'offscreen', type, ...values });
-  if (!reply?.ok) throw new Error(reply?.error || '录音后台没有响应；暂存仍保留');
+  if (!reply?.ok) throw new Error(reply?.error || '录音后台没有响应；备份还在');
   return reply.data;
 }
 async function badge(state) {
@@ -88,16 +88,20 @@ async function badge(state) {
 async function restoreTab(session) {
   if (!session?.restoreMuted) return;
   const tab = await chrome.tabs.get(session.tabId).catch(() => null);
-  if (tab && roomUrl(tab.url))
-    await chrome.tabs.update(session.tabId, { muted: true }).catch(() => {});
+  // 仍是同一来源才恢复静音；旧会话没有记录来源，沿用房间域名核对。
+  const sameSource = session.sourceOrigin
+    ? sourceOrigin(tab?.url) === session.sourceOrigin
+    : roomUrl(tab?.url);
+  if (tab && sameSource) await chrome.tabs.update(session.tabId, { muted: true }).catch(() => {});
 }
 async function start(tabId) {
   if (await previewLease()) throw new Error('麦克风正在设置或试录，请结束后再开始录音');
   const state = await engine('status');
   if (state.active || state.starting) throw new Error('已有录音正在进行，请先停止');
-  if (!Number.isInteger(tabId)) throw new Error('没有选中房间标签页');
+  if (!Number.isInteger(tabId)) throw new Error('没有选中标签页');
   const tab = await chrome.tabs.get(tabId);
-  if (!roomUrl(tab.url)) throw new Error('请在杜康坊或孤星城房间页启动录制');
+  if (!isCapturableUrl(tab.url))
+    throw new Error('浏览器设置页、扩展页和应用商店页不能录制，请在普通网页上启动');
   const settings = await microphoneSettings();
   if (settings.microphone && !settings.microphoneConfigured)
     throw new Error('请先打开麦克风设置，选择耳机或明确选择系统默认');
@@ -105,9 +109,18 @@ async function start(tabId) {
     throw new Error('麦克风未获授权，请打开麦克风设置允许访问');
   // 点击面板获得 activeTab 授权，采集 ID 仍由后台取得。
   const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tabId });
-  const result = await engine('start', { streamId, tabId, title: tab.title, ...settings });
+  const result = await engine('start', {
+    streamId,
+    tabId,
+    title: tab.title,
+    label: siteLabel(tab.url),
+    ...settings,
+  });
   try {
-    await updateSession(result.id, { restoreMuted: !!tab.mutedInfo?.muted });
+    await updateSession(result.id, {
+      restoreMuted: !!tab.mutedInfo?.muted,
+      sourceOrigin: sourceOrigin(tab.url),
+    });
     // 原生采集会抑制本地播放；采集成功后才解除原标签页静音。
     if (tab.mutedInfo?.muted) await chrome.tabs.update(tabId, { muted: false });
   } catch (error) {
@@ -188,7 +201,7 @@ async function reconcile() {
     if (!(await settle(session))) {
       await updateSession(session.id, {
         exportState: 'interrupted',
-        exportError: '导出被中断，暂存已保留，可以重试',
+        exportError: '保存被中断，备份还在，可以重新保存',
       });
       await engine('release', { sessionId: session.id, token: session.exportStartedAt }).catch(
         () => {},
@@ -201,7 +214,7 @@ function beginExport(id) {
   const operation = locked(id, async () => {
     let session = await getSession(id);
     if (!session || ACTIVE_STATES.has(session.state)) throw new Error('录音尚未结束');
-    if (!session.bytes) throw new Error('没有可导出的音频');
+    if (!session.bytes) throw new Error('没有可保存的音频');
     if (session.exportState === 'downloading') {
       const item = await findDownload(session);
       if (item?.state === 'in_progress') return session;
@@ -222,9 +235,9 @@ function beginExport(id) {
           ? await engine('legacy-export', { name: session.name, token: session.exportStartedAt })
           : await engine('export', { sessionId: id, token: session.exportStartedAt });
       // 整理成 M4A 后大小与分片不同，由分块指纹负责核对；原样导出仍须等长。
-      if (!blob.blocks && blob.size !== session.bytes) throw new Error('导出大小与暂存不一致');
+      if (!blob.blocks && blob.size !== session.bytes) throw new Error('录音文件大小与备份不一致');
       if (blob.blocks && !(blob.size > 0 && blob.blocks.length))
-        throw new Error('导出成品无效，暂存已保留');
+        throw new Error('录音文件生成失败，备份还在');
       session = await updateSession(id, {
         exportUrl: blob.url,
         exportBytes: blob.size,
@@ -259,8 +272,18 @@ async function library() {
   await reconcile();
   for (const session of await listSessions())
     if (session.recoveredAt && !session.recoveryHandledAt) {
-      await restoreTab(session);
-      await updateSession(session.id, { recoveryHandledAt: Date.now() });
+      // 启动通知与 onStartup 可能同时进入；在事务里认领，只处理一次。
+      let claimed = false;
+      const recovered = await updateSession(session.id, (current) => {
+        if (current.recoveryHandledAt) return current;
+        claimed = true;
+        return { ...current, recoveryHandledAt: Date.now() };
+      });
+      if (!claimed) continue;
+      await restoreTab(recovered);
+      // 浏览器被关闭或录音进程丢失后，重开时像正常停止一样自动导出已提交部分。
+      if (recovered.bytes && recovered.exportState === 'none')
+        beginExport(recovered.id).catch(() => {});
     }
   for (const legacy of await engine('legacy-list'))
     if (!(await getSession(legacy.id))) await createSession(legacy);
@@ -286,9 +309,9 @@ async function clean(id, proof) {
     Date.now() - proof.verifiedAt > 60000 ||
     proof.verifiedAt > Date.now()
   )
-    throw new Error('请重新选择成品文件核验，备份已保留');
+    throw new Error('请重新选择录音文件核对，备份还在');
   const verified = await settle(session);
-  if (verified?.exportState !== 'complete') throw new Error('下载文件尚未确认存在，已保留暂存');
+  if (verified?.exportState !== 'complete') throw new Error('录音文件尚未确认存在，备份还在');
   await engine('remove-export', { sessionId: id });
   await removeSession(id);
   return true;
@@ -378,7 +401,8 @@ async function route(message, sender) {
     case 'show': {
       const session = await getSession(message.sessionId),
         result = session && (await settle(session));
-      if (result?.exportState !== 'complete') throw new Error('文件未完成保存或已移除，请重新导出');
+      if (result?.exportState !== 'complete')
+        throw new Error('录音文件未保存完或已被移走，请重新保存');
       await chrome.downloads.show(result.downloadId);
       return true;
     }

@@ -19,14 +19,14 @@ export function duration(ms) {
 export function statusLabel(session) {
   if (['starting', 'recording', 'stopping'].includes(session.state))
     return session.state === 'stopping' ? '收尾中' : '录制中';
-  if (session.exportState === 'preparing') return '整理中';
+  if (session.exportState === 'preparing') return '保存中';
   if (session.exportState === 'downloading') return '保存中';
-  if (session.exportState === 'interrupted') return '待重试';
+  if (session.exportState === 'interrupted') return '保存失败';
   if (session.state === 'failed' && !session.bytes) return '无音频';
   if (session.state === 'interrupted' || session.state === 'failed')
-    return session.exportState === 'complete' ? '部分已保存' : '部分可恢复';
+    return session.exportState === 'complete' ? '中断 · 已保存' : '中断 · 待保存';
   if (session.exportState === 'complete') return '已保存';
-  return session.state === 'legacy' ? '旧版暂存' : '待导出';
+  return session.state === 'legacy' ? '旧版备份' : '待保存';
 }
 export const localDate = (value) =>
   new Intl.DateTimeFormat('zh-CN', {
@@ -39,11 +39,11 @@ export const localDate = (value) =>
 export function friendlyIssue(message) {
   return (
     {
-      USER_CANCELED: '下载已取消，暂存已保留',
-      FILE_NO_SPACE: '下载磁盘空间不足，暂存已保留',
-      FILE_ACCESS_DENIED: '无法写入下载目录，暂存已保留',
-      FILE_FAILED: '下载写入失败，暂存已保留',
-      NETWORK_FAILED: '下载中断，暂存已保留',
+      USER_CANCELED: '保存已取消，备份还在',
+      FILE_NO_SPACE: '下载文件夹所在磁盘空间不足，备份还在',
+      FILE_ACCESS_DENIED: '无法写入下载文件夹，备份还在',
+      FILE_FAILED: '录音文件写入失败，备份还在',
+      NETWORK_FAILED: '保存中断，备份还在',
     }[message] || message
   );
 }

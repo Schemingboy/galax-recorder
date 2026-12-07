@@ -10,6 +10,16 @@ const CHUNK_MS = 5000;
 const MAX_QUEUED_BYTES = 16 * 1024 * 1024;
 const MAX_QUEUED_CHUNKS = 12;
 const errorText = (error) => error?.message || String(error);
+// 中断原因的用户可读说明；未列出的内部代号原样显示，便于排查。
+const STOP_REASONS = {
+  'encoder-error': '编码出错',
+  'encoder-stalled': '长时间没有收到录音数据',
+  'storage-error': '写入备份失败',
+  backpressure: '磁盘写入跟不上',
+  'microphone-ended': '麦克风已断开',
+  'mix-interrupted': '混音处理中断',
+  'startup-error': '启动失败',
+};
 // 优先 AAC 分片 MP4：停止后整理为 Windows / Mac 双击可放、可拖动的 M4A。
 // 浏览器不支持时退回 WebM/Opus，按原样导出。
 export const FORMATS = [
@@ -18,11 +28,12 @@ export const FORMATS = [
   { mime: 'audio/webm', extension: 'webm', bitrate: 192000 },
 ];
 // 文件名用本机时间，和用户记得的开会时间一致；末尾短编号避免同一分钟重名。
-export function recordingName(time, id, extension) {
+// 前缀为站点名：杜康坊房间为「杜康坊」，其他网页为主机名。
+export function recordingName(time, id, extension, label = '杜康坊') {
   const d = new Date(time),
     two = (n) => String(n).padStart(2, '0');
   const stamp = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}`;
-  return `杜康坊-${stamp}-${id.slice(0, 4)}.${extension}`;
+  return `${label}-${stamp}-${id.slice(0, 4)}.${extension}`;
 }
 
 export class RecordingEngine {
@@ -73,6 +84,7 @@ export class RecordingEngine {
     streamId,
     tabId,
     title,
+    label,
     monitor = false,
     microphone = false,
     microphoneDeviceId = '',
@@ -135,9 +147,9 @@ export class RecordingEngine {
       meta = await createSession({
         id,
         tabId,
-        title: String(title || '杜康坊').slice(0, 160),
+        title: String(title || '网页').slice(0, 160),
         startedAt: now,
-        name: recordingName(now, id, format.extension),
+        name: recordingName(now, id, format.extension, label || undefined),
         state: 'recording',
         mime,
         bytes: 0,
@@ -222,7 +234,7 @@ export class RecordingEngine {
         const idle = Date.now() - session.lastDataAt;
         if (idle > 30000 && !session.stallReported) {
           session.stallReported = true;
-          session.issue = '超过 30 秒没有收到编码分片';
+          session.issue = '超过 30 秒没有收到新的录音数据';
           this.emit();
           try {
             session.recorder.requestData();
@@ -271,7 +283,7 @@ export class RecordingEngine {
       session.gain = session.context.createGain();
       session.gain.gain.value = session.monitor ? 1 : 0;
       session.source.connect(session.analyser);
-      // 只监听房间声音，本机麦克风不连接扬声器。
+      // 只监听网页声音，本机麦克风不连接扬声器。
       session.monitorSource = session.mixNodes?.room || session.source;
       session.monitorSource.connect(session.gain).connect(session.context.destination);
       if (session.microphoneStream) {
@@ -369,7 +381,7 @@ export class RecordingEngine {
       }
     });
     if (session.queuedBytes > MAX_QUEUED_BYTES || session.queuedChunks > MAX_QUEUED_CHUNKS) {
-      session.issue = '磁盘写入持续落后，已停止采集并保留暂存';
+      session.issue = '磁盘写入持续落后，已停止录制，备份还在';
       this.stop('backpressure').catch(() => {});
     }
   }
@@ -381,7 +393,9 @@ export class RecordingEngine {
     session.reason = reason;
     if (!['user', 'silence-timeout'].includes(reason) && !session.issue)
       session.issue =
-        reason === 'source-ended' ? '来源标签页已关闭或音轨结束' : '录音异常中止：' + reason;
+        reason === 'source-ended'
+          ? '网页已关闭或不再提供声音'
+          : '录音中断：' + (STOP_REASONS[reason] || reason);
     this.emit();
     if (session.recorder.state !== 'inactive') session.recorder.stop();
     else this.finish(session).then(session.resolveStopped, session.resolveStopped);
@@ -411,7 +425,7 @@ export class RecordingEngine {
       };
       if (!session.meta.bytes) {
         changes.state = 'failed';
-        changes.issue ||= '没有收到可保存的音频分片';
+        changes.issue ||= '没有录到可保存的音频';
       }
       try {
         session.meta = await updateSession(session.meta.id, changes);

@@ -48,6 +48,7 @@
 !/extension/microphone-settings.js
 !/extension/sites.js
 !/extension/silence.js
+!/extension/settings-silence.js
 !/extension/icons/
 /extension/icons/*
 !/extension/icons/source.svg

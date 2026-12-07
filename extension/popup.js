@@ -1,42 +1,23 @@
-import { $, request, size, duration, statusLabel, localDate } from './ui.js';
-import { isRoomUrl as isRoom } from './sites.js';
+import { $, request, size, duration, statusLabel } from './ui.js';
+import { isCapturableUrl as isRoom } from './sites.js';
 let snapshot = null,
   tab = null,
   busy = false,
   loading = false,
   actionError = '',
   connectionError = '';
-// 保留原生电平语义，只对可见填充做合成层过渡。
+// 保留原生电平语义，只对可见填充做合成层过渡。界面不用悬停提示。
 const meters = new Map();
-for (const [id, description] of [
-  ['level', '音量响度'],
-  ['room-level', '房间录入音量'],
-  ['microphone-level', '麦克风录入音量'],
-]) {
+for (const id of ['level', 'room-level', 'microphone-level']) {
   const meter = $(id),
     track = document.createElement('div'),
-    fill = document.createElement('div'),
-    tip = document.createElement('div');
+    fill = document.createElement('div');
   track.className = 'meter-track';
   track.dataset.meter = id;
-  track.tabIndex = 0;
-  track.setAttribute('role', 'group');
-  track.setAttribute('aria-label', meter.getAttribute('aria-label'));
-  track.setAttribute('aria-describedby', id + '-tip');
   fill.className = 'meter-fill';
   fill.setAttribute('aria-hidden', 'true');
-  tip.className = 'meter-tip';
-  tip.id = id + '-tip';
-  tip.setAttribute('role', 'tooltip');
-  tip.textContent = description;
   meter.before(track);
-  track.append(meter, fill, tip);
-  meter.removeAttribute('title');
-  track.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') track.dataset.dismissed = 'true';
-  });
-  for (const event of ['pointerleave', 'blur'])
-    track.addEventListener(event, () => delete track.dataset.dismissed);
+  track.append(meter, fill);
   meters.set(id, { meter, track, fill });
 }
 function setLevel(id, value) {
@@ -62,19 +43,22 @@ function paint() {
     latest = snapshot?.recent?.[0],
     active = !!state.active;
   document.body.dataset.recording = String(active);
-  $('connection').dataset.ready = String(!!snapshot);
-  $('connection-label').textContent = snapshot ? '已连接' : '未连接';
-  $('status').textContent = busy
-    ? '处理中'
-    : active
-      ? state.phase === 'stopping'
-        ? '收尾中'
-        : state.issue
-          ? '录制异常'
-          : '录制中'
-      : isRoom(tab?.url)
-        ? '就绪'
-        : '未选中房间';
+  // 只有一个状态点，表示录音状态；连接正常时不单独显示。
+  const [label, tone] = !snapshot
+    ? ['未连接', 'warning']
+    : busy
+      ? ['处理中', 'idle']
+      : active
+        ? state.phase === 'stopping'
+          ? ['收尾中', 'recording']
+          : state.issue
+            ? ['录制异常', 'warning']
+            : ['录制中', 'recording']
+        : isRoom(tab?.url)
+          ? ['就绪', 'ready']
+          : ['此页不能录制', 'idle'];
+  $('status').textContent = label;
+  $('state-dot').dataset.tone = tone;
   $('elapsed').textContent = duration(active ? Date.now() - state.startedAt : 0);
   $('record').disabled =
     busy ||
@@ -87,10 +71,6 @@ function paint() {
   $('monitor').checked = active ? !!state.monitor : !!snapshot?.monitor;
   $('microphone').disabled = busy || !snapshot || active || state.starting;
   $('microphone').checked = active ? !!state.microphone : !!snapshot?.microphone;
-  $('silence-stop').disabled = busy || !snapshot || active || state.starting;
-  $('silence-stop').value = String(
-    active ? state.silenceStopMinutes || 0 : snapshot?.silenceStopMinutes || 0,
-  );
   $('silence-status').hidden = !active || !state.silenceStopMinutes || state.phase === 'stopping';
   $('silence-status').textContent = state.silenceMonitoring
     ? '距自动停止 ' + duration(state.silenceRemainingMs)
@@ -105,7 +85,7 @@ function paint() {
         : '待选择');
   $('microphone-source').title = $('microphone-source').textContent;
   $('inputs').hidden = !active || !state.microphone;
-  $('source').textContent = active ? state.title || '房间' : tab?.title || '—';
+  $('source').textContent = active ? state.title || '网页' : tab?.title || '—';
   $('source').title = active ? state.title || '' : tab?.title || '';
   $('size').textContent = size(active ? state.bytes : latest?.bytes);
   $('committed').textContent = active
@@ -117,12 +97,9 @@ function paint() {
   $('file-label').textContent = '录音库';
   $('file-state').textContent = latest ? statusLabel(latest) : '暂无录音';
   $('file').dataset.complete = String(latest?.exportState === 'complete');
-  $('file').title = latest
-    ? localDate(latest.startedAt) + ' · ' + statusLabel(latest)
-    : '打开录音库';
   const stale =
     active && state.committedAt && Date.now() - state.committedAt > 20000
-      ? '写入延迟，暂存状态待确认'
+      ? '写入延迟，备份状态待确认'
       : '';
   const quiet =
     active &&
@@ -130,8 +107,8 @@ function paint() {
     state.levelDb != null &&
     Date.now() - (state.lastSoundAt || state.startedAt) > 30000
       ? state.microphone
-        ? '尚未检测到声音，请检查麦克风与房间音量'
-        : '尚未检测到声音，请检查房间音量'
+        ? '尚未检测到声音，请检查麦克风与网页音量'
+        : '尚未检测到声音，请检查网页音量'
       : '';
   const unmetered =
     active && state.levelDb == null && Date.now() - state.startedAt > 30000
@@ -186,10 +163,6 @@ $('record').addEventListener('click', () =>
 $('monitor').addEventListener('change', () => {
   const on = $('monitor').checked;
   act(() => request('monitor', { on }));
-});
-$('silence-stop').addEventListener('change', () => {
-  const minutes = Number($('silence-stop').value);
-  act(() => request('silence-setting', { minutes }));
 });
 $('microphone').addEventListener('change', () => {
   const on = $('microphone').checked;

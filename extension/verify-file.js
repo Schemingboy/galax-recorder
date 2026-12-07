@@ -36,7 +36,7 @@ export async function verifySavedFile(id, file) {
   let offset = 0;
   for (let seq = 0; seq < session.nextSeq; seq++) {
     const chunk = await getChunk(id, seq);
-    if (!chunk?.blob?.size) throw new Error('暂存分片缺失，已保留备份');
+    if (!chunk?.blob?.size) throw new Error('备份不完整，已保留备份');
     const expected = await chunk.blob.arrayBuffer(),
       actual = await file.slice(offset, offset + chunk.blob.size).arrayBuffer();
     const [a, b] = await Promise.all([
@@ -47,6 +47,6 @@ export async function verifySavedFile(id, file) {
       throw new Error('所选文件内容不符，已保留备份');
     offset += chunk.blob.size;
   }
-  if (offset !== session.bytes) throw new Error('暂存大小不符，已保留备份');
+  if (offset !== session.bytes) throw new Error('备份大小不符，已保留备份');
   return { id, bytes: offset, chunks: session.nextSeq, verifiedAt: Date.now() };
 }
