@@ -7,6 +7,7 @@ import {
   releaseExport,
   removeExportFile,
   sweepExports,
+  exportingIds,
 } from './exporter.js';
 const notify = (message) =>
   chrome.runtime.sendMessage({ target: 'background', ...message }).catch(() => {});
@@ -36,7 +37,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       let data;
       switch (message.type) {
         case 'status':
-          data = engine.state();
+          data = { ...engine.state(), exporting: exportingIds() };
           break;
         case 'start':
           data = await engine.start(message);

@@ -165,9 +165,18 @@ function parseFragment(bytes, moofStart, init) {
 export async function scanFragmented(blob) {
   let at = 0,
     init = null,
-    damaged = 0;
+    damaged = 0,
+    pending = null;
   const samples = [];
   const read = windowReader(blob);
+  // 中间某个分片出现 0 字节或越界样本时只跳过这一段，不把后面正常分片一起截掉；
+  // 只有文件最后一个分片才按末尾不完整做截断。
+  const commitPending = () => {
+    if (!pending) return;
+    if (pending.some((s) => s.size <= 0 || s.offset + s.size > blob.size)) damaged++;
+    else for (const s of pending) samples.push(s);
+    pending = null;
+  };
   while (at + 8 <= blob.size) {
     const head = await read(at, Math.min(blob.size, at + 16));
     const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
@@ -181,31 +190,33 @@ export async function scanFragmented(blob) {
       const bytes = await read(at, at + size);
       if (type === 'moov') init = parseInit(bytes, boxes(bytes)[0]);
       else if (init) {
+        commitPending();
         // 单个分片损坏（字段残缺、样本位置为负）只跳过这一段，不让整场保存失败。
-        let parsed;
         try {
-          parsed = parseFragment(bytes, at, init);
+          const parsed = parseFragment(bytes, at, init);
           if (parsed.some((sample) => sample.offset < 0)) throw new Error('样本位置无效');
+          pending = parsed;
         } catch {
           damaged++;
-          parsed = [];
         }
-        for (const sample of parsed) samples.push(sample);
       }
     }
     at += size;
   }
   if (!init) throw new Error('录音缺少开头的音轨描述');
-  // 只保留从头开始连续完整的样本；遇到第一个不完整的样本即停止。
-  let keep = 0;
-  while (
-    keep < samples.length &&
-    samples[keep].size > 0 &&
-    samples[keep].offset + samples[keep].size <= blob.size
-  )
-    keep++;
-  const dropped = samples.length - keep;
-  samples.length = keep;
+  // 最后一个分片可能因崩溃截断：只保留从头开始连续完整的样本。
+  let dropped = 0;
+  if (pending) {
+    let keep = 0;
+    while (
+      keep < pending.length &&
+      pending[keep].size > 0 &&
+      pending[keep].offset + pending[keep].size <= blob.size
+    )
+      keep++;
+    dropped = pending.length - keep;
+    for (let i = 0; i < keep; i++) samples.push(pending[i]);
+  }
   return { init, samples, dropped, damaged };
 }
 

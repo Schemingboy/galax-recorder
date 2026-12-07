@@ -116,15 +116,17 @@ export class RecordingEngine {
     if (startAt > Date.now() + 1000) return this.arm(options, startAt);
     return this.begin(options);
   }
-  async openMicrophone(deviceId, autoGainControl) {
+  async openMicrophone(deviceId, autoGainControl, signal) {
     let microphoneStream;
     try {
       microphoneStream = await acquireWithTimeout(
         this.acquireMicrophone,
         microphoneConstraints(deviceId, autoGainControl),
         '麦克风',
+        signal,
       );
     } catch (error) {
+      if (signal?.aborted) throw error;
       throw microphoneError(error);
     }
     if (!microphoneStream.getAudioTracks().some((t) => t.readyState === 'live')) {
@@ -197,12 +199,13 @@ export class RecordingEngine {
     if (this.waiting !== waiting) return;
     this.waiting = null;
     this.firing = waiting;
+    waiting.controller = new AbortController();
     clearInterval(waiting.timer);
     waiting.context?.close().catch(() => {});
-    this.begin(
+    waiting.done = this.begin(
       { ...waiting.options, monitor: waiting.monitor, scheduledAt: waiting.startAt },
       waiting.stream,
-      () => waiting.aborted,
+      waiting.controller.signal,
     )
       .catch((error) => {
         if (waiting.aborted) this.lastIssue = waiting.abortIssue || '';
@@ -250,7 +253,7 @@ export class RecordingEngine {
       scheduledAt = 0,
     },
     preparedStream = null,
-    aborted = null,
+    signal = null,
   ) {
     if (this.starting || this.current) throw new Error('已有录音正在进行');
     this.starting = true;
@@ -262,7 +265,7 @@ export class RecordingEngine {
       meta,
       note = '';
     const checkAborted = () => {
-      if (aborted?.()) throw new Error('定时开始已取消');
+      if (signal?.aborted) throw new Error('定时开始已取消');
     };
     try {
       // 采集 ID 只在几秒内有效，先接上网页，再开麦克风。
@@ -272,8 +275,10 @@ export class RecordingEngine {
           microphoneStream = await this.openMicrophone(
             microphoneDeviceId,
             microphoneAutoGainControl,
+            signal,
           );
         } catch (error) {
+          checkAborted();
           // 手动开始时用户就在面前，失败就不开始；定时开始时只录网页并标明。
           if (!scheduledAt) throw error;
           note = '麦克风没有打开，本场只录了网页声音（' + errorText(error) + '）';
@@ -288,8 +293,9 @@ export class RecordingEngine {
           mixContext = new AudioContext();
           // 自动播放受限时 resume() 可能一直等待；检查实际状态，避免启动卡住。
           mixContext.resume().catch(() => {});
-          for (let i = 0; i < 30 && mixContext.state !== 'running'; i++)
+          for (let i = 0; i < 30 && !signal?.aborted && mixContext.state !== 'running'; i++)
             await new Promise((resolve) => setTimeout(resolve, 100));
+          checkAborted();
           if (mixContext.state !== 'running')
             throw new Error('浏览器未允许混音处理，请重新点击录制');
           const destination = mixContext.createMediaStreamDestination();
@@ -305,6 +311,7 @@ export class RecordingEngine {
           mixedStream = destination.stream;
           mixNodes = { room, mic, roomGain, micGain, destination };
         } catch (error) {
+          checkAborted();
           // 定时开始时混音起不来，与麦克风打不开同样处理：只录网页并标明。
           if (!scheduledAt) throw error;
           microphoneStream.getTracks().forEach((t) => t.stop());
@@ -589,12 +596,23 @@ export class RecordingEngine {
     // 还在等开始时间：停止＝取消预约，没有录音需要保存。
     const cancelIssue = reason === 'source-ended' ? '网页已关闭，定时开始已取消' : '';
     if (this.waiting) return this.cancel(cancelIssue);
-    // 已到点、正在打开麦克风或混音：取消同样作数，开始流程看到后放弃并释放采集。
+    // 已到点、正在打开麦克风或混音：立即中止等待并等清理结束，取消后可马上重新开始。
     if (this.firing && !this.current) {
       const waiting = this.firing;
+      const first = !waiting.aborted;
       waiting.aborted = true;
-      waiting.abortIssue = cancelIssue;
-      return this.notifyCancelled(waiting, cancelIssue);
+      waiting.abortIssue ||= cancelIssue;
+      waiting.controller?.abort();
+      await waiting.done;
+      return first
+        ? this.notifyCancelled(waiting, waiting.abortIssue)
+        : {
+            cancelled: true,
+            tabId: waiting.options.tabId,
+            restoreMuted: !!waiting.options.restoreMuted,
+            sourceOrigin: waiting.options.sourceOrigin,
+            issue: waiting.abortIssue,
+          };
     }
     const session = this.current;
     if (!session) return null;

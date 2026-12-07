@@ -218,10 +218,24 @@ function negativeOffset(frag) {
   out.writeInt32BE(-1_000_000, at + 12);
   return out;
 }
+// 把某个分片第一条样本大小改为 0。
+function zeroSampleSize(frag) {
+  const out = Buffer.from(frag);
+  const at = out.indexOf('trun', 0, 'latin1');
+  out.writeUInt32BE(0, at + 20);
+  return out;
+}
+// 把某个分片第一条样本大小改成超出整文件长度。
+function overflowSampleSize(frag) {
+  const out = Buffer.from(frag);
+  const at = out.indexOf('trun', 0, 'latin1');
+  out.writeUInt32BE(9_999_999, at + 20);
+  return out;
+}
 const third = [sample(6, 260), sample(7, 270)];
 
 test('中间一个分片损坏只跳过这一段，前后音频照常保留', async () => {
-  for (const damage of [corruptCount, negativeOffset]) {
+  for (const damage of [corruptCount, negativeOffset, zeroSampleSize, overflowSampleSize]) {
     const input = Buffer.concat([
       init(),
       fragment(1, first),

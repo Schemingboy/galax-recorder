@@ -18,17 +18,20 @@ function harness({
   tabUrl = 'https://galax.lonelyreader.com/room',
   stopResult = true,
   hangExport = false,
+  delayedExists = false,
 } = {}) {
   const local = {},
     temporary = {},
     sessions = new Map(),
     starts = [],
     downloads = [],
-    tabUpdates = [];
+    tabUpdates = [],
+    releases = [];
   let state = { active: false },
     listener,
     captures = 0,
-    exportsStarted = 0;
+    exportsStarted = 0,
+    searchCount = 0;
   const root = 'chrome-extension://test/';
   const event = () => ({ addListener() {} });
   const storage = (data) => ({
@@ -107,6 +110,10 @@ function harness({
               url: 'blob:' + root + 'audio',
             },
           };
+        if (message.type === 'release') {
+          releases.push(message);
+          return { ok: true, data: true };
+        }
         return { ok: true, data: true };
       },
     },
@@ -134,13 +141,14 @@ function harness({
         return 1;
       },
       async search() {
+        searchCount++;
         return downloads.length && !failDownload
           ? [
               {
                 id: 1,
                 byExtensionId: 'test',
                 state: 'complete',
-                exists: true,
+                exists: delayedExists ? searchCount > 1 : true,
                 bytesReceived: received,
                 filename: 'dukang/test.webm',
                 url: downloads[0].url,
@@ -164,6 +172,7 @@ function harness({
       crypto: webcrypto,
       URL,
       console,
+      setTimeout,
       roomUrl: isRoomUrl,
       isCapturableUrl,
       siteLabel,
@@ -187,6 +196,7 @@ function harness({
     starts,
     downloads,
     tabUpdates,
+    releases,
     reload,
     request,
     get captures() {
@@ -585,4 +595,69 @@ test('本机播放默认打开，录音时网页照常出声；用户关掉后�
   const reply = await h.request('start', { tabId: 1 });
   assert.equal(reply.ok, true, reply.error);
   assert.equal(h.starts.at(-1).monitor, false);
+});
+
+test('下载刚完成时 exists 滞后一次：稍等复查后确认已保存，不误判失败', async () => {
+  const h = harness({ delayedExists: true });
+  h.sessions.set('session', {
+    id: 'session',
+    state: 'ready',
+    bytes: 10,
+    nextSeq: 1,
+    exportState: 'none',
+    name: 'test.webm',
+  });
+  const reply = await h.request('export', { sessionId: 'session' });
+  assert.equal(reply.ok, true, reply.error);
+  assert.equal(h.sessions.get('session').exportState, 'complete');
+  assert.equal(h.releases.length, 1);
+});
+
+test('后台重启后录音进程仍在整理：不把 preparing 误判成保存中断', async () => {
+  const h = harness();
+  h.sessions.set('session', {
+    id: 'session',
+    state: 'ready',
+    bytes: 10,
+    nextSeq: 1,
+    exportState: 'preparing',
+    exportStartedAt: Date.now(),
+    name: 'x.m4a',
+  });
+  h.setState({ active: false, exporting: ['session'] });
+  const reply = await h.request('status');
+  assert.equal(reply.ok, true, reply.error);
+  assert.equal(h.sessions.get('session').exportState, 'preparing');
+  assert.equal(h.releases.length, 0);
+});
+
+test('收尾写状态失败后立刻收到停止通知：就地收敛为中断并自动保存；重导失败不残留旧备注', async () => {
+  const h = harness();
+  h.sessions.set('stuck', {
+    id: 'stuck',
+    state: 'recording',
+    bytes: 10,
+    nextSeq: 2,
+    exportState: 'none',
+    startedAt: Date.now(),
+    name: 'stuck.m4a',
+  });
+  await h.request('engine-stopped', { sessionId: 'stuck' }, 'offscreen.html');
+  await settle();
+  assert.equal(h.sessions.get('stuck').state, 'interrupted');
+  assert.equal(h.downloads.length, 1);
+
+  const failing = harness({ failDownload: true });
+  failing.sessions.set('note', {
+    id: 'note',
+    state: 'ready',
+    bytes: 10,
+    nextSeq: 1,
+    exportState: 'complete',
+    exportNote: '旧降级说明',
+    name: 'note.m4a',
+  });
+  const retry = await failing.request('export', { sessionId: 'note' });
+  assert.equal(retry.ok, false);
+  assert.equal(failing.sessions.get('note').exportNote, '');
 });

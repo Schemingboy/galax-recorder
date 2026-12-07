@@ -6,6 +6,9 @@ const EXPORT_NAMES = (id) => ['export-' + id + '.m4a', 'export-' + id + '.webm']
 const fragmentedMp4 = (session) => /^audio\/mp4/.test(session.mime || '');
 const operations = new Map();
 const validId = (id) => typeof id === 'string' && /^[a-f0-9-]{36}$/.test(id);
+export function exportingIds() {
+  return [...operations.keys()];
+}
 export async function exportRecording(id, token) {
   if (!validId(id)) throw new Error('无效的录音编号');
   // 同一录音已在整理：沿用它，但改认这次的令牌，否则之后按新令牌释放会对不上，临时文件留在浏览器里。
@@ -40,13 +43,17 @@ async function build(id, owner) {
   const fileHandle = await root.getFileHandle(EXPORT_NAMES(id)[finalize ? 0 : 1], {
     create: true,
   });
-  let size, blocks, note;
+  let size,
+    blocks,
+    note,
+    finalized = false;
   try {
     let report;
     if (finalize)
       try {
         report = await writeFile(fileHandle, (write) => finalizeFragmented(recorded, write));
         size = report.size;
+        finalized = true;
       } catch (error) {
         // 整理不成标准 M4A 时，按录制时的原始分片格式保存，至少把声音交到用户手里。
         await writeFile(fileHandle, (write) => write(recorded));
@@ -61,7 +68,7 @@ async function build(id, owner) {
     const file = await fileHandle.getFile();
     if (file.size !== size) throw new Error('录音文件大小校验失败');
     // 整理过的成品用分块指纹核对；原样保存的与备份逐段核对。
-    blocks = finalize && !note?.startsWith('未能') ? await blockDigests(file) : undefined;
+    blocks = finalized ? await blockDigests(file) : undefined;
     const url = URL.createObjectURL(file);
     urls.set(id, { url, owner });
     return { url, size, name: session.name, id, blocks, note };

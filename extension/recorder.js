@@ -39,6 +39,7 @@ function restoreAction(focus) {
 }
 async function closeCleanup() {
   const focus = { id: selectedId, index: 2 };
+  if (selectedId) cardNotes.delete(selectedId);
   cleanupId = confirmId = selectedId = proof = null;
   last = '';
   await refresh();

@@ -132,6 +132,7 @@ function harness({
     AudioContext,
     MediaRecorder,
     Blob,
+    AbortController,
     crypto: webcrypto,
     performance: { now: () => now },
     Date,
@@ -467,30 +468,33 @@ test('先接上网页再开麦克风：采集 ID 只在几秒内有效，不能�
   await armed.engine.stop();
 });
 
-test('到点后正在打开麦克风时取消：作数，不建录音，释放采集', async () => {
-  let calls = 0,
-    release;
-  const slow = new Promise((resolve) => {
-    release = resolve;
-  });
+test('到点后正在打开麦克风时取消：立即中止，不建录音，释放采集，马上可重录', async () => {
+  let calls = 0;
   const h = harness({
     acquireMicrophone: async () => {
       calls++;
-      if (calls > 1) await slow;
+      // 第二次（到点正式打开）一直卡住，模拟蓝牙耳机等慢设备。
+      if (calls > 1) return new Promise(() => {});
       return fakeMicrophone();
     },
   });
   await schedule(h, { microphone: true });
   await h.reachStartTime();
   assert.equal(h.engine.state().starting, true, '到点后正在打开麦克风');
-  const result = await h.engine.stop();
-  assert.equal(result.cancelled, true);
-  release();
-  for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
+  const [first, second] = await Promise.all([h.engine.stop(), h.engine.stop()]);
+  assert.equal(first.cancelled, true);
+  assert.equal(second.cancelled, true);
+  assert.equal(h.events.filter((e) => e.type === 'engine-cancelled').length, 1, '只发一次取消通知');
   assert.equal(h.records.size, 0);
   assert.equal(h.engine.state().active, false);
+  assert.equal(h.engine.state().starting, false, '取消后立即可再次开始，不用干等麦克风超时');
   assert.equal(h.engine.state().issue, '');
   assert.equal(h.track.readyState, 'ended');
+  // 取消后可立刻重新开始普通录音（重新给活音轨）。
+  h.track.readyState = 'live';
+  const restarted = await h.engine.start({ streamId: 'test', tabId: 1, title: 'x' });
+  assert.equal(restarted.phase, 'recording');
+  await h.engine.stop();
 });
 
 test('定时开始到点麦克风打开了但混音起不来：只录网页并标明；手动开始则报错', async () => {

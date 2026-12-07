@@ -195,8 +195,11 @@ async function findDownload(session) {
     ) || null
   );
 }
+// 下载刚完成时，Chrome 的 exists 可能滞后于 state=complete（大文件重命名或杀软扫描）；
+// 字节已齐全但 exists 暂为 false 时稍等一次再判终态，免得误删刚整理好的临时成品。
+const EXISTS_RETRY_MS = 800;
 async function settle(session) {
-  const item = await findDownload(session);
+  let item = await findDownload(session);
   if (!item) return null;
   if (!ownsDownload(session, item)) return null;
   if (
@@ -205,10 +208,18 @@ async function settle(session) {
     normalizeName(item.filename) !== session.name
   )
     return null;
-  const completed =
+  const expectedBytes = session.exportBytes ?? session.bytes;
+  if (
+    session.exportState !== 'complete' &&
     item.state === 'complete' &&
-    item.exists === true &&
-    item.bytesReceived === (session.exportBytes ?? session.bytes);
+    item.bytesReceived === expectedBytes &&
+    item.exists !== true
+  ) {
+    await new Promise((resolve) => setTimeout(resolve, EXISTS_RETRY_MS));
+    item = (await findDownload(session)) || item;
+  }
+  const completed =
+    item.state === 'complete' && item.exists === true && item.bytesReceived === expectedBytes;
   const terminal = item.state === 'complete' || item.state === 'interrupted';
   const status = completed ? 'complete' : terminal ? 'interrupted' : 'downloading';
   const updated = await updateSession(session.id, (current) => {
@@ -229,18 +240,33 @@ async function settle(session) {
   return updated;
 }
 async function reconcile() {
-  for (const session of await listSessions()) {
-    if (!['preparing', 'downloading'].includes(session.exportState) || exporting.has(session.id))
-      continue;
-    if (!(await settle(session))) {
-      await updateSession(session.id, {
-        exportState: 'interrupted',
-        exportError: '保存被中断，备份还在，可以重新保存',
-      });
-      await engine('release', { sessionId: session.id, token: session.exportStartedAt }).catch(
-        () => {},
-      );
-    }
+  const candidates = (await listSessions()).filter(
+    (s) => ['preparing', 'downloading'].includes(s.exportState) && !exporting.has(s.id),
+  );
+  if (!candidates.length) return;
+  // 后台刚被重启时内存里的 exporting 为空，但录音进程可能仍在整理；先问一次再判中断。
+  const state = await engine('status').catch(() => null);
+  const runningInOffscreen = new Set(state?.exporting || []);
+  for (const session of candidates) {
+    if (runningInOffscreen.has(session.id)) continue;
+    await locked(session.id, async () => {
+      const current = await getSession(session.id);
+      if (
+        !current ||
+        !['preparing', 'downloading'].includes(current.exportState) ||
+        exporting.has(session.id)
+      )
+        return;
+      if (!(await settle(current))) {
+        await updateSession(session.id, {
+          exportState: 'interrupted',
+          exportError: '保存被中断，备份还在，可以重新保存',
+        });
+        await engine('release', { sessionId: session.id, token: current.exportStartedAt }).catch(
+          () => {},
+        );
+      }
+    });
   }
 }
 // auto：停止或找回后自动保存。入口可能同时来两次，只在还没保存过时才保存。
@@ -259,6 +285,7 @@ function beginExport(id, { auto = false } = {}) {
       exportState: 'preparing',
       exportStartedAt: Date.now(),
       exportError: '',
+      exportNote: '',
       downloadId: undefined,
       exportedAt: undefined,
       exportUrl: undefined,
@@ -307,14 +334,22 @@ async function cancelled(info) {
 // 停止后恢复标签页、更新徽标，并开始自动保存。保存要几十秒，不等它，
 // 否则停止按钮和其他操作要一直等到文件下载完。
 async function stopped(id) {
-  const session = await getSession(id);
+  let session = await getSession(id);
   await restoreTab(session);
-  await badge(await engine('status'));
-  if (session?.bytes) beginExport(id, { auto: true }).catch(() => {});
+  const state = await engine('status');
+  await badge(state);
+  // 收尾写状态失败（如磁盘满）会残留「录制中」；若此刻已可写且不再录它，就地收尾。
+  if (session && ACTIVE_STATES.has(session.state) && !(state.active && state.id === id)) {
+    session = await updateSession(id, (current) =>
+      ACTIVE_STATES.has(current.state) ? { ...current, ...abandonedPatch(current) } : current,
+    ).catch(() => session);
+  }
+  if (session?.bytes && !ACTIVE_STATES.has(session.state))
+    beginExport(id, { auto: true }).catch(() => {});
 }
 // 收尾时写不进状态（如磁盘满）的录音会一直停在「录制中」。
-// 不是当前正在录、且 1 分钟以上没有新写入的，按中断处理并自动保存。
-const STALE_MS = 60_000;
+// 不是当前正在录、且 10 秒以上没有新写入的，按中断处理并自动保存。
+const STALE_MS = 10_000;
 async function settleStale() {
   const sessions = await listSessions();
   const now = Date.now();
@@ -472,14 +507,15 @@ async function route(message, sender) {
       return library();
     case 'export':
       return beginExport(message.sessionId);
-    case 'show': {
-      const session = await getSession(message.sessionId),
-        result = session && (await settle(session));
-      if (result?.exportState !== 'complete')
-        throw new Error('录音文件未保存完或已被移走，请重新保存');
-      await chrome.downloads.show(result.downloadId);
-      return true;
-    }
+    case 'show':
+      return locked(message.sessionId, async () => {
+        const session = await getSession(message.sessionId),
+          result = session && (await settle(session));
+        if (result?.exportState !== 'complete')
+          throw new Error('录音文件未保存完或已被移走，请重新保存');
+        await chrome.downloads.show(result.downloadId);
+        return true;
+      });
     case 'clean':
       return locked(message.sessionId, () => clean(message.sessionId, message.proof));
     case 'open-library':
@@ -513,7 +549,11 @@ chrome.downloads.onChanged.addListener((delta) => {
   listSessions()
     .then(async (sessions) => {
       const session = sessions.find((s) => s.downloadId === delta.id);
-      if (session) await settle(session);
+      if (session)
+        await locked(session.id, async () => {
+          const current = await getSession(session.id);
+          if (current?.downloadId === delta.id) await settle(current);
+        });
     })
     .catch(() => {});
 });
