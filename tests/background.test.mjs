@@ -576,3 +576,13 @@ test('未收尾的录音：保留原有说明；一段都没录到的标为失�
   assert.equal(empty.state, 'failed');
   assert.match(empty.issue, /没有录到音频/);
 });
+
+test('本机播放默认打开，录音时网页照常出声；用户关掉后记住', async () => {
+  const h = harness();
+  assert.equal((await h.request('status')).data.monitor, true);
+  await h.request('monitor', { on: false });
+  assert.equal((await h.request('status')).data.monitor, false);
+  const reply = await h.request('start', { tabId: 1 });
+  assert.equal(reply.ok, true, reply.error);
+  assert.equal(h.starts.at(-1).monitor, false);
+});

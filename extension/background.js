@@ -32,7 +32,7 @@ const serial = (fn) => {
 };
 async function microphoneSettings() {
   const settings = await chrome.storage.local.get({
-    monitor: false,
+    monitor: true,
     microphone: false,
     microphoneDeviceId: '',
     microphoneDeviceLabel: '',

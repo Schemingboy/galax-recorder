@@ -7,6 +7,8 @@ let loading = false,
   cleanupId = null,
   selectedId = null,
   proof = null;
+// 每条录音自己的操作结果（核对中、失败原因），显示在这条录音里。
+const cardNotes = new Map();
 function element(tag, text, className) {
   const node = document.createElement(tag);
   if (text != null) node.textContent = text;
@@ -76,6 +78,8 @@ function render(items) {
         pending.has(session.id) || ['preparing', 'downloading'].includes(session.exportState);
     const actions = element('div', null, 'utility');
     if (session.bytes && !active) {
+      if (session.exportState === 'complete')
+        actions.append(button('定位', () => operate('show', session.id), working));
       actions.append(
         button(
           ['interrupted', 'complete'].includes(session.exportState) ? '重新保存' : '保存',
@@ -83,8 +87,6 @@ function render(items) {
           working,
         ),
       );
-      if (session.exportState === 'complete')
-        actions.append(button('定位', () => operate('show', session.id), working));
       if (session.exportState === 'complete' && session.state !== 'legacy')
         actions.append(
           button(
@@ -124,6 +126,9 @@ function render(items) {
       if (issue) help.append(element('p', issue, 'detail-note'));
       notes.append(help);
     } else if (issue) notes.append(element('p', issue, 'issue'));
+    const local = cardNotes.get(session.id);
+    if (local && local.text !== issue)
+      notes.append(element('p', local.text, local.info ? 'issue info' : 'issue'));
     row.append(notes);
     if (actions.childElementCount) row.append(actions);
     if (cleanupId === session.id) {
@@ -148,17 +153,16 @@ function render(items) {
       const cleanup = element('div', null, 'cleanup'),
         choices = element('div', null, 'utility');
       cleanup.append(element('span', '核对一致。清理备份后，录音文件仍保留。'));
-      choices.append(
-        button('保留', closeCleanup, working),
-        button(
-          '清理',
-          () => {
-            confirmId = null;
-            operate('clean', session.id);
-          },
-          working,
-        ),
+      const clean = button(
+        '清理',
+        () => {
+          confirmId = null;
+          operate('clean', session.id);
+        },
+        working,
       );
+      clean.classList.add('danger');
+      choices.append(button('保留', closeCleanup, working), clean);
       cleanup.append(choices);
       row.append(cleanup);
     }
@@ -174,7 +178,7 @@ async function refresh() {
   loading = true;
   try {
     const items = await request('library'),
-      key = JSON.stringify([items, [...pending], confirmId, cleanupId]);
+      key = JSON.stringify([items, [...pending], confirmId, cleanupId, [...cardNotes]]);
     if (key !== last) {
       render(items);
       last = key;
@@ -198,13 +202,12 @@ async function operate(type, sessionId) {
   const events = ['pointerdown', 'keydown', 'focusin'];
   for (const event of events) document.addEventListener(event, movedFocus);
   pending.add(sessionId);
-  $('notice').hidden = true;
+  cardNotes.delete(sessionId);
   await refresh();
   try {
     await request(type, { sessionId, ...(type === 'clean' ? { proof } : {}) });
   } catch (error) {
-    $('notice').textContent = error.message;
-    $('notice').hidden = false;
+    cardNotes.set(sessionId, { text: error.message });
   } finally {
     pending.delete(sessionId);
     await refresh();
@@ -222,8 +225,7 @@ $('saved-file').addEventListener('change', async () => {
     file = $('saved-file').files[0];
   if (!id || !file) return;
   pending.add(id);
-  $('notice').textContent = '核验文件中';
-  $('notice').hidden = false;
+  cardNotes.set(id, { text: '核对文件中', info: true });
   await refresh();
   try {
     const verified = await verifySavedFile(id, file);
@@ -231,12 +233,13 @@ $('saved-file').addEventListener('change', async () => {
     proof = verified;
     cleanupId = null;
     confirmId = id;
-    $('notice').hidden = true;
+    cardNotes.delete(id);
   } catch (error) {
     if (selectedId !== id) return;
     proof = null;
-    $('notice').textContent = error.message;
+    cardNotes.set(id, { text: error.message });
   } finally {
+    if (cardNotes.get(id)?.info) cardNotes.delete(id);
     pending.delete(id);
     await refresh();
   }

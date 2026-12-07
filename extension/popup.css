@@ -421,6 +421,12 @@ body[data-waiting='true'] .elapsed {
   font-size: 12px;
   overflow-wrap: anywhere;
 }
+.notice[data-tone='success'] {
+  color: var(--ok);
+}
+.notice[data-tone='info'] {
+  color: var(--secondary);
+}
 details {
   border-top: 1px solid var(--line);
 }

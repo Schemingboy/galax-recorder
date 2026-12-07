@@ -65,6 +65,19 @@
 .recording .utility {
   max-width: 300px;
 }
+/* 只有一个按钮时按内容宽，不被拉满。 */
+.recording .utility:has(> button:only-child) button {
+  flex: 0 0 auto;
+  min-width: 96px;
+  padding-inline: 18px;
+}
+.recording .issue.info {
+  color: var(--secondary);
+}
+.utility button.danger:not(:disabled) {
+  color: var(--accent);
+  border-color: var(--accent);
+}
 .recording .issue {
   color: var(--warning);
   font-size: 12px;

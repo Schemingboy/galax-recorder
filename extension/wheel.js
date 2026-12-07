@@ -24,6 +24,8 @@ export class Wheel {
   }
 
   setOptions(options, value) {
+    // 拖动中不换选项，免得手下的位置跳走；松手后下一次刷新再同步。
+    if (this.root.dataset.dragging) return;
     const same =
       options.length === this.options.length &&
       options.every((o, i) => o.value === this.options[i].value && o.text === this.options[i].text);

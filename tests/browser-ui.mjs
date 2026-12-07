@@ -163,6 +163,18 @@ try {
   );
   checks.push({ case: 'async-retry-does-not-steal-user-moved-focus', passed: true });
 
+  // 已保存的录音：先「定位」，再「重新保存」「清理」；很小的文件不显示成 0 KB。
+  assert.deepEqual(
+    await b.evaluate(
+      `[...document.querySelectorAll('[data-id=saved] .utility button')].map(n=>n.textContent)`,
+    ),
+    ['定位', '重新保存', '清理'],
+  );
+  assert.match(
+    await b.evaluate(`document.querySelector('[data-id=saved] .meta').textContent`),
+    /<1 KB/,
+  );
+  checks.push({ case: 'library-saved-actions-order-and-tiny-size', passed: true });
   await b.evaluate(
     `window.pickers=0;document.querySelector('#saved-file').addEventListener('click',e=>{pickers++;e.preventDefault()});document.querySelector('[data-id=saved] .utility button:last-child').click()`,
   );
@@ -178,12 +190,22 @@ try {
   await b.evaluate(
     `(async()=>{const s=await import('/store.js');await s.createSession({id:'saved',bytes:0,nextSeq:0,state:'recording'});await s.appendChunk('saved',0,new Blob(['abc']),Date.now(),0);await s.appendChunk('saved',1,new Blob(['def']),Date.now(),1);await s.updateSession('saved',{state:'ready',exportState:'complete'});window.choose=content=>{const dt=new DataTransfer();dt.items.add(new File([content],'saved.webm'));document.querySelector('#saved-file').files=dt.files;document.querySelector('#saved-file').dispatchEvent(new Event('change'));};choose('wrong!');})()`,
   );
-  await until(`document.querySelector('#notice').textContent!=='核验文件中'`);
+  // 核对结果写在这条录音里，不在页面顶部。
+  await until(
+    `(t=>t&&t!=='核对文件中')(document.querySelector('[data-id=saved] .notes, [data-id=saved]').querySelector('.issue:not(.info)')?.textContent)`,
+  );
+  assert.equal(await b.evaluate(`document.querySelector('#notice').hidden`), true);
   assert.equal(await b.evaluate(`calls.some(m=>m.type==='clean')`), false);
   assert.equal(await b.evaluate(`document.querySelector('.cleanup button').textContent`), '选择');
   await b.evaluate(`choose('abcdef')`);
   await until(`document.querySelector('.cleanup')?.textContent.includes('录音文件仍保留')`);
   assert.equal(await b.evaluate(`calls.some(m=>m.type==='clean')`), false);
+  assert.equal(
+    await b.evaluate(
+      `document.querySelector('.cleanup button:last-child').classList.contains('danger')`,
+    ),
+    true,
+  );
   await snap('library-cleanup-confirm');
   await b.evaluate(`document.querySelector('.cleanup button:first-child').click()`);
   await until(`!document.querySelector('.cleanup')`);
@@ -238,6 +260,12 @@ try {
     `document.querySelector('#silence').dispatchEvent(new WheelEvent('wheel',{deltaY:-100,bubbles:true,cancelable:true}))`,
   );
   await until(`calls.some(m=>m.type==='silence-setting'&&m.minutes===20)`, 2000);
+  // 拖动轮盘时跨过一刻钟，定时选项刷新也不能把手下的位置换掉（拖动中不重建）。
+  const dragged = await b.evaluate(
+    `(()=>{const w=document.querySelector('#schedule');w.dataset.dragging='true';const real=Date.now;Date.now=()=>real()+900000;const t=w.querySelector('.wheel-track');t.querySelector('.wheel-item').dataset.mark='x';return new Promise(r=>setTimeout(()=>{const kept=t.querySelector('.wheel-item').dataset.mark==='x';Date.now=real;delete w.dataset.dragging;r(kept)},1300))})()`,
+  );
+  assert.equal(dragged, true);
+  checks.push({ case: 'wheel-not-rebuilt-while-dragging', passed: true });
   // 定时开始：选一个时间后主按钮变「预约 hh:mm」，点下去把开始时间交给后台。
   await b.evaluate(`document.querySelector('#schedule').focus()`);
   await key('ArrowDown', 40);
@@ -273,6 +301,12 @@ try {
     `(()=>{const h=document.querySelector('header').getBoundingClientRect(),s=document.querySelector('.state').getBoundingClientRect();return Math.round(h.right-s.right)})()`,
   );
   assert.equal(edges, 0);
+  // 等待中：倒计时读作「距开始」；还没有声音，不显示空电平条。
+  assert.equal(
+    await b.evaluate(`document.querySelector('#elapsed').getAttribute('aria-label')`),
+    '距开始',
+  );
+  assert.equal(await b.evaluate(`document.querySelector('[data-meter="level"]').hidden`), true);
   await snap('popup-waiting');
   checks.push({ case: 'popup-dials-schedule-waiting-status-corner', passed: true });
   await b.evaluate(
@@ -305,6 +339,12 @@ try {
   );
   assert.equal(await b.evaluate(`document.querySelectorAll('#refresh, main > details').length`), 0);
   checks.push({ case: 'popup-recording-single-dot-no-tooltips-footer', passed: true });
+  // 开着麦克风：只显示网页、麦克风两条，不再重复总电平；只录网页时才显示总电平。
+  assert.equal(await b.evaluate(`document.querySelector('[data-meter="level"]').hidden`), true);
+  assert.equal(await b.evaluate(`document.querySelector('#inputs').hidden`), false);
+  await b.evaluate(`snapshot.state.microphone=false`);
+  await until(`!document.querySelector('[data-meter="level"]').hidden`);
+  checks.push({ case: 'popup-levels-no-duplicate-with-microphone', passed: true });
   // 电平缺失或无效时立即清空，不能继续显示有声状态。
   await b.evaluate(`snapshot.state.levelDb=null`);
   await until(`document.querySelector('[data-meter="level"]').dataset.valid==='false'`);

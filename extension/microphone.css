@@ -42,11 +42,16 @@ select {
   min-width: 0;
   height: 8px;
 }
+/* 与面板电平同样的圆角轨道。 */
 #preview-level::-webkit-meter-bar {
   border: 0;
+  border-radius: 4px;
   background: var(--surface);
 }
-#preview-level::-webkit-meter-optimum-value {
+#preview-level::-webkit-meter-optimum-value,
+#preview-level::-webkit-meter-suboptimum-value,
+#preview-level::-webkit-meter-even-less-good-value {
+  border-radius: 4px;
   background: var(--ok);
 }
 #playback {
@@ -85,12 +90,6 @@ select:disabled {
 }
 #processing-details summary::-webkit-details-marker {
   display: inline;
-}
-.notice[data-tone='success'] {
-  color: var(--ok);
-}
-.notice[data-tone='info'] {
-  color: var(--secondary);
 }
 .settings-section {
   padding: 24px 0 8px;
@@ -154,4 +153,7 @@ select:disabled {
 .settings-actions {
   padding-top: 16px;
   border-top: 1px solid var(--line);
+}
+.settings-actions + .notice {
+  margin-top: 12px;
 }

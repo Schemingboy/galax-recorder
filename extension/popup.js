@@ -108,6 +108,9 @@ function paint() {
   $('elapsed').textContent = duration(
     waiting ? state.startAt - Date.now() : recording ? Date.now() - state.startedAt : 0,
   );
+  $('elapsed').setAttribute('aria-label', waiting ? '距开始' : '录制时长');
+  // 等待中还没有声音可显示；开着麦克风时下面已有网页、麦克风两条，不再重复总电平。
+  meters.get('level').track.hidden = waiting || (recording && !!state.microphone);
   // 定时选项随时间推移刷新；已过去的预约时间回到「关」。
   if (!state.active) schedule.setOptions(scheduleOptions(), schedule.value);
   const scheduled = !state.active && schedule.value;
@@ -201,6 +204,8 @@ function paint() {
     other;
   $('notice').hidden = !message;
   $('notice').textContent = message;
+  // 另一标签页在录或在等，只是告知，不是故障。
+  $('notice').dataset.tone = message && message === other ? 'info' : '';
 }
 async function refresh() {
   if (loading) return;

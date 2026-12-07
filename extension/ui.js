@@ -6,9 +6,11 @@ export async function request(type, values = {}) {
 }
 export const size = (value) =>
   value
-    ? value < 1048576
-      ? (value / 1024).toFixed(0) + ' KB'
-      : (value / 1048576).toFixed(1) + ' MB'
+    ? value < 1024
+      ? '<1 KB'
+      : value < 1048576
+        ? (value / 1024).toFixed(0) + ' KB'
+        : (value / 1048576).toFixed(1) + ' MB'
     : '—';
 export function duration(ms) {
   const s = Math.max(0, Math.floor(ms / 1000));
