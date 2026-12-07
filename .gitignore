@@ -3,6 +3,7 @@
 !/.gitignore
 !/.gitattributes
 !/README.md
+!/CONTRIBUTING.md
 !/CHANGELOG.md
 !/LICENSE
 !/package.json
