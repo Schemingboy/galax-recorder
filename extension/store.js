@@ -44,8 +44,16 @@ const requestValue = (request) =>
     request.onerror = () => reject(request.error);
   });
 function writeTransaction(db, stores) {
-  return db.transaction(stores, 'readwrite', { durability: 'strict' });
+  try {
+    return db.transaction(stores, 'readwrite', { durability: 'strict' });
+  } catch (error) {
+    // 连接已失效：下次重新打开，否则重试多少次都是同一个坏连接。
+    connection = null;
+    throw error;
+  }
 }
+// 重试也不会好的错误（账本对不上），与磁盘一时写不进去区分开。
+const permanent = (message) => Object.assign(new Error(message), { permanent: true });
 export async function getSession(id) {
   const db = await openStore();
   return requestValue(db.transaction('sessions').objectStore('sessions').get(id));
@@ -87,9 +95,11 @@ export async function updateSession(id, change) {
   }
   return result;
 }
-export async function appendChunk(id, seq, blob, capturedAt, timecode) {
+// restarted：编码器中途重启后的第一片。记下它在整场数据里的起点，整理成品时分段读取，
+// 上一段末尾若不完整，不会连累后面的声音。
+export async function appendChunk(id, seq, blob, capturedAt, timecode, restarted = false) {
   if (!(blob instanceof Blob) || !blob.size || !Number.isSafeInteger(seq) || seq < 0)
-    throw new Error('无效的录音分片');
+    throw permanent('无效的录音分片');
   const db = await openStore(),
     tx = writeTransaction(db, ['sessions', 'chunks']);
   const done = transactionDone(tx);
@@ -99,14 +109,15 @@ export async function appendChunk(id, seq, blob, capturedAt, timecode) {
   read.onsuccess = () => {
     try {
       const session = read.result;
-      if (!session || !ACTIVE_STATES.has(session.state)) throw new Error('会话已经结束，拒绝追加');
+      if (!session || !ACTIVE_STATES.has(session.state)) throw permanent('会话已经结束，拒绝追加');
       if (session.nextSeq !== seq)
-        throw new Error(`分片顺序错误：需要 ${session.nextSeq}，收到 ${seq}`);
+        throw permanent(`分片顺序错误：需要 ${session.nextSeq}，收到 ${seq}`);
       tx.objectStore('chunks').add({ sessionId: id, seq, blob });
       result = {
         ...session,
         nextSeq: seq + 1,
         bytes: session.bytes + blob.size,
+        ...(restarted ? { segments: [...(session.segments || []), session.bytes] } : {}),
         lastCommittedAt: capturedAt,
         lastTimecode: timecode,
         updatedAt: Date.now(),

@@ -103,9 +103,11 @@ function render(items) {
           ),
         );
     }
-    const issue = friendlyIssue(
-      session.exportError || [session.issue, session.exportNote].filter(Boolean).join('；'),
-    );
+    const issue =
+      friendlyIssue(
+        session.exportError ||
+          [session.issue, session.exportNote, session.keepNote].filter(Boolean).join('；'),
+      ) + (session.retryAt ? '，稍后自动再试' : '');
     if (!active && !session.bytes && session.state === 'failed') {
       notes.append(element('p', '本次没有可找回的录音', 'issue'));
       const help = element('details', null, 'recovery-help');

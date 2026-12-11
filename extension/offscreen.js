@@ -19,6 +19,13 @@ let ready = prepare();
 ready
   .then(() => notify({ type: 'engine-ready' }))
   .catch((error) => notify({ type: 'engine-error', error: error.message }));
+// 后台会被浏览器回收，自己记不住时间；由常驻的录音进程到点叫它。只留最早的一个。
+let wakeTimer;
+function wakeAt(at) {
+  clearTimeout(wakeTimer);
+  wakeTimer = setTimeout(() => notify({ type: 'wake' }), Math.max(1000, at - Date.now()));
+  return true;
+}
 // 整理 5 小时录音要几十秒；期间每 10 秒给后台发一次消息，避免后台因空闲被浏览器回收。
 async function withHeartbeat(work) {
   const timer = setInterval(() => notify({ type: 'export-alive' }), 10_000);
@@ -53,6 +60,9 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
           break;
         case 'export':
           data = await withHeartbeat(exportRecording(message.sessionId, message.token));
+          break;
+        case 'wake':
+          data = wakeAt(message.at);
           break;
         case 'legacy-list':
           data = await listLegacy();

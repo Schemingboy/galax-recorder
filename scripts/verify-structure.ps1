@@ -24,7 +24,7 @@ Check ($manifest.minimum_chrome_version -eq '116') 'native offscreen capture nee
 Check ($manifest.background.type -eq 'module') 'worker must be a module'
 Check (-not $manifest.content_scripts) 'retired page injection must not be registered'
 Check (-not $manifest.host_permissions) 'no persistent host permission expected'
-foreach ($permission in @('activeTab','tabCapture','offscreen','downloads','storage','unlimitedStorage','power')) { Check ($manifest.permissions -contains $permission) "missing permission: $permission" }
+foreach ($permission in @('activeTab','tabCapture','offscreen','downloads','storage','unlimitedStorage','power','notifications')) { Check ($manifest.permissions -contains $permission) "missing permission: $permission" }
 foreach ($file in Get-ChildItem -LiteralPath (Join-Path $Root 'extension') -Filter '*.js') {
     node --check $file.FullName
     Check ($LASTEXITCODE -eq 0) "syntax: $($file.Name)"

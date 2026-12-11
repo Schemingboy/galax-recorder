@@ -150,7 +150,7 @@ h1 {
 }
 @media (prefers-reduced-motion: reduce) {
   .meter-fill,
-  .wheel-track {
+  .dial {
     transition: none;
   }
 }
@@ -209,94 +209,123 @@ body[data-recording='true'] .elapsed {
 body[data-waiting='true'] .elapsed {
   color: var(--secondary);
 }
-/* 开关与轮盘同用两列，上下对齐。 */
-.toggles {
+/* 四个开关同一种排法：两列，方框一条竖线，文字、设备名、滚筒数字另一条竖线。 */
+.options {
+  --indent: 22px;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  justify-items: center;
+  gap: 16px;
   align-items: start;
-  margin-top: 16px;
+  margin-top: 14px;
+  text-align: left;
 }
-.toggles label {
+.options + .options {
+  margin-top: 6px;
+}
+.option {
+  min-width: 0;
+}
+.option label {
   display: flex;
   align-items: center;
   gap: 7px;
   min-height: 32px;
   cursor: pointer;
-  font-size: 12px;
+  font-size: 13px;
 }
-.toggles input {
+.option input {
   width: 15px;
   height: 15px;
   margin: 0;
   accent-color: var(--ok);
   cursor: inherit;
 }
-.toggles label:has(input:disabled) {
+.option label:has(input:disabled) {
   color: var(--secondary);
   cursor: default;
 }
-/* 两个轮盘：左边定时开始、右边无声停止，起止对称。 */
-.dials {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin-top: 14px;
-}
+/* 滚筒：没勾选时变淡，一拨就勾上。 */
 .dial {
-  display: grid;
-  justify-items: center;
-  gap: 4px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 108px;
+  padding-left: var(--indent);
+  opacity: 0.55;
+  transition: opacity 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
 }
-.dial-label {
-  font-size: 12px;
+.dial[data-on] {
+  opacity: 1;
+}
+/* 中间一行是选中值，用一条浅底标出，左边与方框对齐。 */
+.dial::before {
+  content: '';
+  position: absolute;
+  inset: 39px 0;
+  background: var(--surface);
+  border-radius: 8px;
 }
 .wheel {
   position: relative;
-  width: 100%;
-  height: 78px;
+  width: 28px;
+  height: 100%;
   overflow: hidden;
+  perspective: 420px;
   border-radius: 8px;
   cursor: ns-resize;
   touch-action: none;
   user-select: none;
-  outline-offset: 2px;
-  -webkit-mask-image: linear-gradient(transparent, #000 34%, #000 66%, transparent);
-  mask-image: linear-gradient(transparent, #000 34%, #000 66%, transparent);
+  -webkit-mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent);
+  mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent);
 }
-/* 中间一行是选中值，用一条浅底标出。 */
-.wheel::before {
-  content: '';
+/* 键盘操作时在选中的数字下画线；整框会压到旁边的字。 */
+.wheel:focus-visible {
+  outline: none;
+}
+.wheel:focus-visible .wheel-item[data-selected] {
+  text-decoration: underline 2px var(--accent);
+  text-underline-offset: 4px;
+}
+.wheel-cylinder {
   position: absolute;
-  inset: 26px 0;
-  background: var(--surface);
-  border-radius: 6px;
-}
-.wheel-track {
-  position: relative;
-  transition: transform 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-.wheel[data-dragging] .wheel-track {
-  transition: none;
+  inset: 41px 0;
+  transform-style: preserve-3d;
 }
 .wheel-item {
-  height: 26px;
+  position: absolute;
+  inset: 0;
   line-height: 26px;
-  font-size: 13px;
+  font-size: 18px;
   color: var(--secondary);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  backface-visibility: hidden;
+}
+/* 一位数靠右，紧挨着「分钟」。 */
+#silence-minutes .wheel-item {
+  width: 21px;
+  text-align: right;
 }
 .wheel-item[data-selected] {
   color: var(--ink);
+}
+.dial[data-on] .wheel-item[data-selected] {
   font-weight: 600;
 }
 .wheel[aria-disabled='true'] {
   cursor: default;
-  opacity: 0.5;
 }
-.dial:has(.wheel[aria-disabled='true']) .dial-label {
+.dial-mark,
+.dial-unit {
+  position: relative;
+}
+.dial-mark {
+  width: 12px;
+  font-size: 18px;
+  line-height: 1;
+  margin-top: -3px;
+}
+.dial-unit {
+  font-size: 12px;
   color: var(--secondary);
 }
 .silence-status {
@@ -310,17 +339,11 @@ body[data-waiting='true'] .elapsed {
   gap: 8px;
   margin-top: 10px;
 }
-.toggle-cell {
-  display: grid;
-  justify-items: center;
-  width: 100%;
-  min-width: 0;
-}
 .microphone-source {
   display: block;
   max-width: 100%;
-  margin-top: -4px;
-  padding: 2px 6px;
+  margin-top: -6px;
+  padding: 2px 0 2px var(--indent);
   border: 0;
   background: none;
   color: var(--secondary);

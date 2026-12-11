@@ -18,7 +18,10 @@ const source =
 
 function harness({
   blockedWrite = null,
+  // 数字：先失败这么多次再恢复；true：一直写不进去。
   failWrite = false,
+  // 写入报错但其实已经落盘（提交成功、回执丢失）。
+  lostReceipt = false,
   acquireMicrophone,
   hangStop = false,
   suspendAudio = false,
@@ -31,8 +34,13 @@ function harness({
     nextTimer = 0,
     recorderStops = 0,
     sources = 0,
+    failures = 0,
     recorder,
     meter;
+  const recorders = [],
+    chunks = [],
+    brokenEncoders = { left: 0 };
+  const disk = { failWrite };
   const track = {
     readyState: 'live',
     muted: false,
@@ -91,8 +99,20 @@ function harness({
       return true;
     }
     start() {
+      if (brokenEncoders.left > 0) {
+        brokenEncoders.left--;
+        throw new Error('Internal Error.');
+      }
       this.state = 'recording';
       recorder = this;
+      recorders.push(this);
+    }
+    // 与真实浏览器同一顺序（2026-12-11 实测）：报错 → 交出最后一片 → 停止。
+    crash(last = new Blob(['tail'])) {
+      this.onerror({ error: new Error('Internal Error.') });
+      this.state = 'inactive';
+      this.ondataavailable({ data: last, timecode: 0 });
+      this.onstop();
     }
     stop() {
       recorderStops++;
@@ -113,12 +133,24 @@ function harness({
       records.set(id, value);
       return { ...value };
     },
-    async appendChunk(id, seq, blob) {
+    async getSession(id) {
+      return records.get(id);
+    },
+    async appendChunk(id, seq, blob, capturedAt, timecode, restarted) {
       if (blockedWrite) await blockedWrite;
-      if (failWrite) throw new Error('disk full');
+      if (disk.failWrite === true || failures < disk.failWrite) {
+        failures++;
+        throw new Error('disk full');
+      }
       const value = records.get(id);
       assert.equal(seq, value.nextSeq);
-      return store.updateSession(id, { bytes: value.bytes + blob.size, nextSeq: seq + 1 });
+      chunks.push({ seq, text: await blob.text(), restarted });
+      const saved = await store.updateSession(id, {
+        bytes: value.bytes + blob.size,
+        nextSeq: seq + 1,
+      });
+      if (lostReceipt && seq === 0) throw new Error('connection lost');
+      return saved;
     },
   };
   const context = vm.createContext({
@@ -163,6 +195,8 @@ function harness({
         }
       : {}),
     stopTimeoutMs: 50,
+    flushTimeoutMs: 120,
+    retryMs: 1,
     notify: (value) => events.push(value),
   });
   return {
@@ -184,6 +218,13 @@ function harness({
       return timers.size;
     },
     order,
+    disk,
+    chunks,
+    recorders,
+    brokenEncoders,
+    get failures() {
+      return failures;
+    },
     get sources() {
       return sources;
     },
@@ -259,15 +300,154 @@ test('自动停止等待最后分片真正提交后才通知下载，结果是�
   assert.equal(h.timerCount, 0);
 });
 
-test('自动收尾遇到写入失败不能报告正常完成', async () => {
+// 等到结果出现再往下走，最多 5 秒：死等固定毫秒数，电脑忙时会误报失败。
+const until = async (done) => {
+  const limit = Date.now() + 5000;
+  while (!done() && Date.now() < limit) await new Promise((r) => setTimeout(r, 5));
+};
+const say = (h, text) => h.recorder.ondataavailable({ data: new Blob([text]), timecode: 0 });
+
+test('磁盘一时写不进去：录音不停，恢复后按原顺序补写，一片不丢', async () => {
+  const h = harness({ failWrite: true });
+  await start(h, 0);
+  for (const text of ['one', 'two', 'three']) say(h, text);
+  await until(() => h.engine.state().issue);
+  assert.equal(h.engine.state().phase, 'recording');
+  assert.match(h.engine.state().issue, /录音没有停/);
+  assert.equal(h.chunks.length, 0);
+  h.disk.failWrite = false;
+  await until(() => !h.engine.state().issue);
+  assert.equal(h.engine.state().issue, '');
+  const result = await h.engine.stop();
+  assert.equal(result.state, 'ready');
+  assert.equal(result.issue, '');
+  assert.deepEqual(
+    h.chunks.map((c) => c.text),
+    ['one', 'two', 'three', 'last-audio'],
+  );
+});
+
+test('停止时磁盘仍写不进去：不冒充已完成，不卡住停止；恢复后补写并通知保存', async () => {
   const h = harness({ failWrite: true });
   await start(h);
   quiet(h);
   const result = await h.engine.stop();
-  assert.equal(result.state, 'failed');
-  assert.match(result.issue, /写入失败/);
-  assert.equal(result.bytes, 0);
+  assert.equal(result.pending, true);
+  assert.equal(h.engine.state().phase, 'stopping');
+  assert.equal(h.track.readyState, 'ended', '网页和麦克风先放开，不跟着等磁盘');
+  assert.equal(
+    h.events.some((e) => e.type === 'engine-stopped'),
+    false,
+  );
+  h.disk.failWrite = false;
+  await until(() => h.events.some((e) => e.type === 'engine-stopped'));
+  const [session] = [...h.records.values()];
+  assert.equal(session.state, 'ready');
+  assert.equal(session.bytes, 10);
+  assert.equal(h.events.filter((e) => e.type === 'engine-stopped').length, 1);
+  assert.equal(h.engine.state().active, false);
   assert.equal(h.timerCount, 0);
+});
+
+test('写入报错但其实已经写成：以账本为准，不重复写同一片', async () => {
+  const h = harness({ lostReceipt: true });
+  await start(h, 0);
+  say(h, 'one');
+  say(h, 'two');
+  await until(() => h.chunks.length === 2);
+  const result = await h.engine.stop();
+  assert.equal(result.state, 'ready');
+  assert.deepEqual(
+    h.chunks.map((c) => c.seq),
+    [0, 1, 2],
+  );
+});
+
+test('账本对不上是重试也不会好的错误：停止并说明，不无限重试', async () => {
+  const h = harness();
+  await start(h, 0);
+  h.engine.write = async () => {
+    throw Object.assign(new Error('分片顺序错误'), { permanent: true });
+  };
+  say(h, 'one');
+  await until(() => [...h.records.values()][0].state === 'failed');
+  const [session] = [...h.records.values()];
+  assert.equal(session.state, 'failed');
+  assert.match(session.issue, /写入失败：分片顺序错误/);
+});
+
+test('编码器报错：网页声音还在就换一个接着录，写进同一场并标出接点', async () => {
+  const h = harness();
+  await start(h, 0);
+  say(h, 'one');
+  h.recorder.crash();
+  await until(() => h.recorders.length === 2 && !h.engine.state().issue);
+  assert.equal(h.recorders.length, 2);
+  assert.equal(h.engine.state().phase, 'recording');
+  assert.equal(h.engine.state().issue, '');
+  assert.equal(h.track.readyState, 'live');
+  say(h, 'two');
+  const result = await h.engine.stop();
+  assert.equal(h.records.size, 1);
+  assert.equal(result.state, 'ready');
+  assert.match(result.issue, /编码器中断过 1 次，已自动接上/);
+  assert.deepEqual(
+    h.chunks.map((c) => [c.text, !!c.restarted]),
+    [
+      ['one', false],
+      ['tail', false],
+      ['two', true],
+      ['last-audio', false],
+    ],
+  );
+});
+
+test('新编码器一时起不来：隔一会儿再换；一直不行才停，并写明原因', async () => {
+  const h = harness();
+  await start(h, 0);
+  h.brokenEncoders.left = 3;
+  h.recorder.crash();
+  await until(() => h.recorders.length === 2);
+  assert.equal(h.engine.state().phase, 'recording');
+  assert.equal(h.recorders.length, 2);
+  say(h, 'two');
+  h.brokenEncoders.left = 99;
+  h.recorder.crash();
+  await until(() => !h.engine.state().active);
+  const [session] = [...h.records.values()];
+  assert.equal(session.state, 'interrupted');
+  assert.equal(session.stopReason, 'encoder-error');
+  assert.match(session.issue, /编码失败：Internal Error/);
+  assert.equal(h.engine.state().active, false);
+});
+
+test('编码器停下时网页已经没有声音来源：照常收尾，不再重启', async () => {
+  const h = harness();
+  await start(h, 0);
+  say(h, 'one');
+  h.track.readyState = 'ended';
+  h.recorder.crash();
+  await until(() => !h.engine.state().active);
+  assert.equal(h.recorders.length, 1);
+  assert.equal([...h.records.values()][0].stopReason, 'source-ended');
+});
+
+test('编码器长时间不出数据：先让它交出手里的数据，再换一个接着录', async () => {
+  const h = harness();
+  await start(h, 0);
+  const session = h.engine.current;
+  session.lastDataAt = Date.now() - 41_000;
+  h.engine.watch(session);
+  await until(() => h.recorders.length === 2);
+  assert.equal(h.recorders.length, 2);
+  assert.equal(h.engine.state().phase, 'recording');
+  say(h, 'two');
+  assert.equal(h.engine.state().issue, '');
+  await h.engine.stop();
+  assert.deepEqual(
+    h.chunks.map((c) => c.text),
+    ['last-audio', 'two', 'last-audio'],
+  );
 });
 
 test('默认关闭，静音超过 20 分钟仍录；手动停止仍正常保存', async () => {
@@ -377,7 +557,7 @@ test('等待中网页被关：预约取消并留下说明；下次开始时说�
   const h2 = harness();
   await schedule(h2);
   await h2.engine.stop('source-ended');
-  await assert.rejects(h2.engine.start({ startAt: Date.now() + 13 * 3600_000 }), /12 小时/);
+  await assert.rejects(h2.engine.start({ startAt: Date.now() + 25 * 3600_000 }), /24 小时/);
 });
 
 test('定时开始到点麦克风打不开：只录网页声音并标明；手动开始时同样失败则不开始', async () => {

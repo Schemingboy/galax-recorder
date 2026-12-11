@@ -9,8 +9,8 @@ let snapshot = null,
   actionError = '',
   connectionError = '',
   pendingSilence = null,
-  silenceTimer = 0;
-const QUARTER = 15 * 60_000;
+  silenceTimer = 0,
+  startAt = 0;
 const two = (n) => String(n).padStart(2, '0');
 // 今天的时间只写钟点；跨过午夜写「明天」，不让用户自己推算。
 function clock(time, now = Date.now()) {
@@ -18,40 +18,65 @@ function clock(time, now = Date.now()) {
   const hm = two(d.getHours()) + ':' + two(d.getMinutes());
   return d.toDateString() === new Date(now).toDateString() ? hm : '明天 ' + hm;
 }
-// 定时开始：关，或未来约 12 小时内每 15 分钟一档（至少留 1 分钟准备）。
-function scheduleOptions(now = Date.now()) {
-  const first = Math.ceil((now + 60_000) / QUARTER) * QUARTER;
-  return [
-    { value: 0, text: '关' },
-    ...Array.from({ length: 47 }, (_, i) => ({
-      value: first + i * QUARTER,
-      text: clock(first + i * QUARTER, now),
-    })),
-  ];
+// 没选时间时滚筒停在下一个半点，至少留 5 分钟：多数安排都在整点或半点开始。
+function suggested() {
+  const d = new Date(Date.now() + 5 * 60_000);
+  d.setMinutes(Math.ceil((d.getMinutes() + d.getSeconds() / 60) / 30) * 30, 0, 0);
+  return d;
 }
-const silenceOptions = SILENCE_OPTIONS.map((m) => ({ value: m, text: m ? m + ' 分钟' : '关' }));
-const schedule = new Wheel($('schedule'), { label: '定时开始', onChange: () => paint() });
-const silence = new Wheel($('silence'), {
-  label: '无声停止',
-  onChange(minutes) {
-    // 拖动时会连续经过几档，停下后再保存。
-    pendingSilence = minutes;
-    clearTimeout(silenceTimer);
-    silenceTimer = setTimeout(async () => {
-      try {
-        await request('silence-setting', { minutes });
-        actionError = '';
-      } catch (error) {
-        actionError = error.message;
-      } finally {
-        if (pendingSilence === minutes) pendingSilence = null;
-        refresh();
-      }
-    }, 300);
-  },
+// 选的钟点取下一次出现：今天已经过了，就是明天。
+function nextAt(hour, minute) {
+  const d = new Date();
+  d.setHours(hour, minute, 0, 0);
+  if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1);
+  return d.getTime();
+}
+const range = (from, to, step, text = String) =>
+  Array.from({ length: (to - from) / step + 1 }, (_, i) => ({
+    value: from + i * step,
+    text: text(from + i * step),
+  }));
+function chooseTime() {
+  startAt = nextAt(hours.value, minutes.value);
+  paint();
+}
+const hours = new Wheel($('schedule-hour'), {
+  label: '定时开始，时',
+  options: range(0, 23, 1, two),
+  onChange: chooseTime,
 });
-schedule.setOptions(scheduleOptions(), 0);
-silence.setOptions(silenceOptions, 0);
+const minutes = new Wheel($('schedule-minute'), {
+  label: '定时开始，分',
+  options: range(0, 55, 5, two),
+  onChange: chooseTime,
+  // 分钟从 55 转到 00，小时跟着进一格；往回转就退一格。
+  onTurn: (turns) => hours.spin(turns),
+});
+// 停下后再保存：转动时会连续经过几档。
+function saveSilence(value) {
+  pendingSilence = value;
+  if (value) localStorage.setItem('silenceMinutes', String(value));
+  clearTimeout(silenceTimer);
+  silenceTimer = setTimeout(async () => {
+    try {
+      await request('silence-setting', { minutes: value });
+      actionError = '';
+    } catch (error) {
+      actionError = error.message;
+    } finally {
+      if (pendingSilence === value) pendingSilence = null;
+      refresh();
+    }
+  }, 300);
+  paint();
+}
+const silence = new Wheel($('silence-minutes'), {
+  label: '无声停止，分钟',
+  options: SILENCE_OPTIONS.filter(Boolean).map((m) => ({ value: m, text: String(m) })),
+  onChange: saveSilence,
+});
+// 关掉时滚筒停在上次用的分钟数，再勾上就是它。
+silence.set(Number(localStorage.getItem('silenceMinutes')) || 20);
 // 保留原生电平语义，只对可见填充做合成层过渡。界面不用悬停提示。
 const meters = new Map();
 for (const id of ['level', 'room-level', 'microphone-level']) {
@@ -111,9 +136,14 @@ function paint() {
   $('elapsed').setAttribute('aria-label', waiting ? '距开始' : '录制时长');
   // 等待中还没有声音可显示；开着麦克风时下面已有网页、麦克风两条，不再重复总电平。
   meters.get('level').track.hidden = waiting || (recording && !!state.microphone);
-  // 定时选项随时间推移刷新；已过去的预约时间回到「关」。
-  if (!state.active) schedule.setOptions(scheduleOptions(), schedule.value);
-  const scheduled = !state.active && schedule.value;
+  // 选好的时间过了就取消勾选；没选时滚筒跟着时钟走到下一个半点。
+  if (startAt && startAt <= Date.now()) startAt = 0;
+  if (!startAt && !hours.moving && !minutes.moving) {
+    const next = suggested();
+    hours.set(next.getHours());
+    minutes.set(next.getMinutes());
+  }
+  const scheduled = !state.active && startAt;
   $('record').disabled =
     busy ||
     !snapshot ||
@@ -132,28 +162,36 @@ function paint() {
     : recording
       ? '停止'
       : scheduled
-        ? '预约 ' + clock(schedule.value)
+        ? '预约 ' + clock(startAt)
         : '录制';
   $('monitor').disabled = busy || !snapshot;
   $('monitor').checked = state.active ? !!state.monitor : !!snapshot?.monitor;
   $('microphone').disabled = busy || !snapshot || state.active || state.starting;
   $('microphone').checked = state.active ? !!state.microphone : !!snapshot?.microphone;
-  // 两个轮盘是开始前的选择；开始后收起，只留无声停止的进度。
+  // 两个滚筒是开始前的选择；开始后收起，只留无声停止的进度。
   $('dials').hidden = !!state.active;
-  schedule.setDisabled(busy || !snapshot || !capturable);
+  const noSchedule = busy || !snapshot || !capturable;
+  $('schedule-on').disabled = noSchedule;
+  $('schedule-on').checked = !!startAt;
+  $('schedule').toggleAttribute('data-on', !!startAt);
+  hours.setDisabled(noSchedule);
+  minutes.setDisabled(noSchedule);
+  const quietLimit = pendingSilence ?? snapshot?.silenceStopMinutes ?? 0;
+  $('silence-on').disabled = busy || !snapshot;
+  $('silence-on').checked = !!quietLimit;
+  $('silence').toggleAttribute('data-on', !!quietLimit);
   silence.setDisabled(busy || !snapshot);
-  if (pendingSilence === null)
-    silence.setOptions(silenceOptions, snapshot?.silenceStopMinutes ?? 0);
-  const minutes = state.silenceStopMinutes;
+  if (pendingSilence === null && quietLimit) silence.set(quietLimit);
+  const stopAfter = state.silenceStopMinutes;
   const silenceText =
-    !state.active || !minutes || state.phase === 'stopping'
+    !state.active || !stopAfter || state.phase === 'stopping'
       ? ''
       : waiting
-        ? '无声停止 · ' + minutes + ' 分钟'
+        ? '无声停止 · ' + stopAfter + ' 分钟'
         : state.silenceMonitoring
           ? '距自动停止 ' + duration(state.silenceRemainingMs)
           : state.silenceWaitingForSound
-            ? '无声停止 · ' + minutes + ' 分钟 · 等待声音'
+            ? '无声停止 · ' + stopAfter + ' 分钟 · 等待声音'
             : '无声停止 · 电平待确认';
   $('silence-status').hidden = !silenceText;
   $('silence-status').textContent = silenceText;
@@ -176,7 +214,7 @@ function paint() {
       : '';
   const quiet =
     recording &&
-    !minutes &&
+    !stopAfter &&
     state.levelDb != null &&
     Date.now() - (state.lastSoundAt || state.startedAt) > 30000
       ? state.microphone
@@ -196,7 +234,7 @@ function paint() {
     actionError ||
     connectionError ||
     state.issue ||
-    (!state.active && snapshot?.scheduleIssue) ||
+    (!state.active && (snapshot?.alert || snapshot?.scheduleIssue)) ||
     mutedMic ||
     stale ||
     quiet ||
@@ -238,10 +276,26 @@ async function act(operation) {
 $('record').addEventListener('click', () =>
   act(async () => {
     if (snapshot?.state?.active) return request('stop');
-    await request('start', { tabId: tab?.id, startAt: schedule.value || 0 });
-    // 预约用掉了这次选择；下次打开从「关」开始。
-    schedule.select(0, false);
+    // 滚筒还在滑就先停到位，按下的是看到的那个时间。
+    for (const wheel of [minutes, hours, silence]) wheel.land();
+    // 刚改的无声停止还没存下时先存，录制开始后就不能改了。
+    if (pendingSilence !== null) {
+      clearTimeout(silenceTimer);
+      await request('silence-setting', { minutes: pendingSilence });
+      pendingSilence = null;
+    }
+    await request('start', { tabId: tab?.id, startAt });
+    // 预约用掉了这次选择；下次打开从不定时开始。
+    startAt = 0;
   }),
+);
+$('schedule-on').addEventListener('change', () => {
+  if ($('schedule-on').checked) return chooseTime();
+  startAt = 0;
+  paint();
+});
+$('silence-on').addEventListener('change', () =>
+  saveSilence($('silence-on').checked ? silence.value : 0),
 );
 $('monitor').addEventListener('change', () => {
   const on = $('monitor').checked;

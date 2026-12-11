@@ -42,23 +42,30 @@
         <button id="record" class="record" disabled>
           <span class="record-symbol" aria-hidden="true"></span><span id="record-label">录制</span>
         </button>
-        <div class="toggles">
-          <div class="toggle-cell">
+        <div class="options">
+          <div class="option">
             <label><input id="microphone" type="checkbox" disabled /><span>麦克风</span></label>
             <button id="microphone-source" class="microphone-source" hidden></button>
           </div>
-          <div class="toggle-cell">
+          <div class="option">
             <label><input id="monitor" type="checkbox" disabled /><span>本机播放</span></label>
           </div>
         </div>
-        <div id="dials" class="dials">
-          <div class="dial">
-            <span id="schedule-label" class="dial-label">定时开始</span>
-            <div id="schedule"></div>
+        <div id="dials" class="options">
+          <div class="option">
+            <label><input id="schedule-on" type="checkbox" disabled /><span>定时开始</span></label>
+            <div class="dial" id="schedule">
+              <div id="schedule-hour"></div>
+              <span class="dial-mark" aria-hidden="true">:</span>
+              <div id="schedule-minute"></div>
+            </div>
           </div>
-          <div class="dial">
-            <span id="silence-label" class="dial-label">无声停止</span>
-            <div id="silence"></div>
+          <div class="option">
+            <label><input id="silence-on" type="checkbox" disabled /><span>无声停止</span></label>
+            <div class="dial" id="silence">
+              <div id="silence-minutes"></div>
+              <span class="dial-unit" aria-hidden="true">分钟</span>
+            </div>
           </div>
         </div>
         <p id="silence-status" class="silence-status" role="timer" hidden></p>

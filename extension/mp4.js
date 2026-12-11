@@ -161,29 +161,54 @@ function parseFragment(bytes, moofStart, init) {
   return samples;
 }
 
-// 扫描整段分片 MP4，取得音轨描述与全部完整样本。
-export async function scanFragmented(blob) {
-  let at = 0,
+const sameTrack = (a, b) =>
+  a.timescale === b.timescale &&
+  a.stsd.length === b.stsd.length &&
+  a.stsd.every((value, i) => value === b.stsd[i]);
+
+// 扫描整场录音，取得音轨描述与全部完整样本。
+// segments：编码器中途重启过时，后面几段各自的起点。每段自带文件头、各自处理末尾不完整，
+// 前一段的残尾不会让后一段读错位。
+export async function scanFragmented(blob, segments = []) {
+  const read = windowReader(blob);
+  const starts = [0, ...segments];
+  const result = { init: null, samples: [], dropped: 0, damaged: 0 };
+  for (let i = 0; i < starts.length; i++) {
+    const part = await scanSegment(read, starts[i], starts[i + 1] ?? blob.size);
+    // 刚换上就又坏掉的编码器，可能连文件头都没写出来，这段没有声音可取。
+    if (!part.init) continue;
+    if (result.init && !sameTrack(result.init, part.init))
+      throw new Error('编码器重启前后的音频格式不同');
+    result.init ||= part.init;
+    for (const sample of part.samples) result.samples.push(sample);
+    result.dropped += part.dropped;
+    result.damaged += part.damaged;
+  }
+  if (!result.init) throw new Error('录音缺少开头的音轨描述');
+  return result;
+}
+
+async function scanSegment(read, start, limit) {
+  let at = start,
     init = null,
     damaged = 0,
     pending = null;
   const samples = [];
-  const read = windowReader(blob);
   // 中间某个分片出现 0 字节或越界样本时只跳过这一段，不把后面正常分片一起截掉；
   // 只有文件最后一个分片才按末尾不完整做截断。
   const commitPending = () => {
     if (!pending) return;
-    if (pending.some((s) => s.size <= 0 || s.offset + s.size > blob.size)) damaged++;
+    if (pending.some((s) => s.size <= 0 || s.offset + s.size > limit)) damaged++;
     else for (const s of pending) samples.push(s);
     pending = null;
   };
-  while (at + 8 <= blob.size) {
-    const head = await read(at, Math.min(blob.size, at + 16));
+  while (at + 8 <= limit) {
+    const head = await read(at, Math.min(limit, at + 16));
     const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
     let size = view.getUint32(0);
     if (size === 1 && head.length >= 16) size = u64(view, 8);
-    else if (size === 0) size = blob.size - at;
-    if (size < 8 || at + size > blob.size) break; // 末尾不完整，舍弃
+    else if (size === 0) size = limit - at;
+    if (size < 8 || at + size > limit) break; // 末尾不完整，舍弃
     const type = text(head, 4);
     if (type === 'moov' || type === 'moof') {
       if (size > MAX_HEADER_READ) throw new Error('录音索引过大');
@@ -203,7 +228,6 @@ export async function scanFragmented(blob) {
     }
     at += size;
   }
-  if (!init) throw new Error('录音缺少开头的音轨描述');
   // 最后一个分片可能因崩溃截断：只保留从头开始连续完整的样本。
   let dropped = 0;
   if (pending) {
@@ -211,7 +235,7 @@ export async function scanFragmented(blob) {
     while (
       keep < pending.length &&
       pending[keep].size > 0 &&
-      pending[keep].offset + pending[keep].size <= blob.size
+      pending[keep].offset + pending[keep].size <= limit
     )
       keep++;
     dropped = pending.length - keep;
@@ -352,8 +376,8 @@ function buildMoov(init, samples, chunks, duration) {
 }
 
 // 生成普通 M4A。write(part) 依次接收 Uint8Array 或 Blob；返回总字节数与时长。
-export async function finalizeFragmented(blob, write) {
-  const { init, samples, dropped, damaged } = await scanFragmented(blob);
+export async function finalizeFragmented(blob, write, segments = []) {
+  const { init, samples, dropped, damaged } = await scanFragmented(blob, segments);
   if (!samples.length) throw new Error('录音中没有完整的音频样本');
   const ftyp = box(
     'ftyp',

@@ -10,6 +10,8 @@ import {
 import { isRoomUrl as roomUrl, isCapturableUrl, siteLabel, sourceOrigin } from './sites.js';
 import { SILENCE_OPTIONS, normalizeSilenceMinutes } from './silence.js';
 const ROOT = chrome.runtime.getURL('');
+// 与 engine.js 一致：只选钟点时，最远就是明天的同一时刻。
+const MAX_SCHEDULE_MS = 24 * 3600_000;
 let creatingOffscreen;
 let controls = Promise.resolve();
 const exporting = new Map();
@@ -80,17 +82,105 @@ async function engine(type, values = {}) {
   if (!reply?.ok) throw new Error(reply?.error || '录音后台没有响应；备份还在');
   return reply.data;
 }
+// 录音自己停了，或一直存不成文件：弹系统通知，图标留红色感叹号，直到用户看过。
+const ALERT_ID = 'shiyin-alert';
+const ALERT_KEEP_MS = 10 * 60_000;
+const STOPPED_BY = {
+  'encoder-error': '编码出错',
+  'storage-error': '写不进磁盘',
+  backpressure: '磁盘长时间写不进去',
+  'microphone-ended': '麦克风断开了',
+  'mix-interrupted': '混音中断',
+  'source-ended': '网页不再提供声音',
+};
+const hourMinute = (time) =>
+  new Date(time).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
+async function currentAlert() {
+  const { alert = null } = await chrome.storage.session.get('alert');
+  return alert;
+}
+async function raiseAlert(alert) {
+  const old = await currentAlert();
+  // 停止通知和状态对账可能同时走到这里，同一件事只说一次。
+  if (old?.sessionId === alert.sessionId && old.kind === alert.kind) return;
+  await chrome.storage.session.set({ alert });
+  await badge(await engine('status').catch(() => null));
+  await chrome.notifications
+    .create(ALERT_ID, {
+      type: 'basic',
+      iconUrl: 'icons/icon-128.png',
+      title: alert.title,
+      message: alert.message,
+      priority: 2,
+      requireInteraction: true,
+    })
+    .catch(() => {});
+}
+async function clearAlert() {
+  await chrome.storage.session.remove('alert');
+  await chrome.notifications.clear(ALERT_ID).catch(() => {});
+}
+// 打开面板就算看过：图标恢复；说明再留一会儿，重新打开面板还看得到。
+async function seeAlert() {
+  const alert = await currentAlert();
+  if (!alert) return '';
+  if (!alert.seenAt) {
+    await chrome.storage.session.set({ alert: { ...alert, seenAt: Date.now() } });
+    await chrome.notifications.clear(ALERT_ID).catch(() => {});
+    await badge(await engine('status'));
+  } else if (Date.now() - alert.seenAt > ALERT_KEEP_MS) {
+    await chrome.storage.session.remove('alert');
+    return '';
+  }
+  return alert.text;
+}
+// 不是用户停的、也不是关网页造成的，才需要叫人。网页已经关掉就没有可接着录的了。
+async function alertStopped(session) {
+  if (!session || ['user', 'silence-timeout'].includes(session.stopReason)) return;
+  if (!['interrupted', 'failed'].includes(session.state)) return;
+  // 关网页时，声音先断、标签页后消失；等一下再看网页还在不在。
+  if (session.stopReason === 'source-ended') await pause(1000);
+  if (!(await sourceTab(session))) return;
+  const why = STOPPED_BY[session.stopReason] || '录音进程中断';
+  const at = hourMinute(session.endedAt || Date.now());
+  const kept = session.bytes ? '之前录的都在' : '没有录到声音';
+  await raiseAlert({
+    kind: 'stopped',
+    sessionId: session.id,
+    tabId: session.tabId,
+    title: '录音停了',
+    message: `${at} ${why}，${kept}。点这里接着录。`,
+    text: `${at} 录音停了：${why}，${kept}`,
+  });
+}
+// 点通知：回到那个网页直接接着录。用户上次点图标时给的授权在同一网页里仍有效；
+// 失效时（网页换了地址）打开面板，由用户点录制。
+async function openAlert() {
+  const alert = await currentAlert();
+  await chrome.notifications.clear(ALERT_ID).catch(() => {});
+  if (alert?.kind === 'save') {
+    await seeAlert();
+    return chrome.tabs.create({ url: ROOT + 'recorder.html' });
+  }
+  if (alert?.kind !== 'stopped') return;
+  const tab = await chrome.tabs.update(alert.tabId, { active: true });
+  await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+  await serial(() => start(alert.tabId)).catch(() => chrome.action.openPopup().catch(() => {}));
+}
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 let lastBadge = '';
 async function badge(state) {
   const waiting = state?.phase === 'waiting';
+  const alert = state?.active ? null : await currentAlert();
+  const unseen = !!alert && !alert.seenAt;
   // 录音中每 5 秒会收到一次状态；徽标没变就不重复设置。
-  const key = [state?.active, state?.phase, !!state?.issue].join('|');
+  const key = [state?.active, state?.phase, !!state?.issue, unseen].join('|');
   if (key === lastBadge) return;
   lastBadge = key;
   // 定时开始已经到点开录：不再需要预约记录。进程丢失的情况留给 checkSchedule 处理。
   if (state?.active && !waiting) chrome.storage.session.remove('schedule').catch(() => {});
   await chrome.action.setBadgeText({
-    text: state?.active ? (waiting ? '待' : state.issue ? '!' : 'REC') : '',
+    text: state?.active ? (waiting ? '待' : state.issue ? '!' : 'REC') : unseen ? '!' : '',
   });
   await chrome.action.setBadgeBackgroundColor({
     color: waiting ? '#5f6b62' : state?.issue ? '#92601d' : '#af352b',
@@ -99,14 +189,18 @@ async function badge(state) {
   if (state?.active) chrome.power.requestKeepAwake('system');
   else chrome.power.releaseKeepAwake();
 }
-async function restoreTab(session) {
-  if (!session?.restoreMuted) return;
+// 录音的那个标签页还开着、且仍是同一来源才返回；旧会话没有记录来源，沿用房间域名核对。
+async function sourceTab(session) {
   const tab = await chrome.tabs.get(session.tabId).catch(() => null);
-  // 仍是同一来源才恢复静音；旧会话没有记录来源，沿用房间域名核对。
   const sameSource = session.sourceOrigin
     ? sourceOrigin(tab?.url) === session.sourceOrigin
     : roomUrl(tab?.url);
-  if (tab && sameSource) await chrome.tabs.update(session.tabId, { muted: true }).catch(() => {});
+  return tab && sameSource ? tab : null;
+}
+async function restoreTab(session) {
+  if (!session?.restoreMuted) return;
+  if (await sourceTab(session))
+    await chrome.tabs.update(session.tabId, { muted: true }).catch(() => {});
 }
 async function start(tabId, startAt = 0) {
   if (await previewLease()) throw new Error('麦克风正在设置或试录，请结束后再开始录音');
@@ -121,7 +215,7 @@ async function start(tabId, startAt = 0) {
     throw new Error('请先打开麦克风设置，选择耳机或明确选择系统默认');
   if (settings.microphone && (await engine('microphone-permission')) !== 'granted')
     throw new Error('麦克风未获授权，请打开麦克风设置允许访问');
-  if (startAt && (!Number.isFinite(startAt) || startAt > Date.now() + 12 * 3600_000))
+  if (startAt && (!Number.isFinite(startAt) || startAt > Date.now() + MAX_SCHEDULE_MS))
     throw new Error('定时开始时间无效');
   // 点击面板获得 activeTab 授权，采集 ID 仍由后台取得。定时开始也在此刻接上网页。
   const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tabId });
@@ -153,6 +247,7 @@ async function start(tabId, startAt = 0) {
       },
     });
   await chrome.storage.session.remove('scheduleIssue');
+  await clearAlert();
   await badge(result);
   return result;
 }
@@ -224,20 +319,118 @@ async function settle(session) {
   const status = completed ? 'complete' : terminal ? 'interrupted' : 'downloading';
   const updated = await updateSession(session.id, (current) => {
     if (current.exportStartedAt !== session.exportStartedAt) return current;
-    return {
-      ...current,
-      downloadId: item.id,
-      exportState: status,
-      downloadPath: item.filename,
-      exportError: completed ? '' : terminal ? item.error || '下载结果大小不一致或文件已移除' : '',
-      ...(completed ? { exportedAt: Date.now() } : {}),
-    };
+    const known = { ...current, downloadId: item.id, downloadPath: item.filename };
+    // 备份从第一次确认存好那天起留 7 天，之后再核对不能把日子往后推。
+    if (completed)
+      return {
+        ...known,
+        exportState: status,
+        exportError: '',
+        exportedAt: current.exportedAt || Date.now(),
+        saveAttempts: 0,
+        retryAt: undefined,
+      };
+    if (!terminal) return { ...known, exportState: status, exportError: '' };
+    if (current.exportState === 'interrupted') return known;
+    if (current.exportedAt && item.state === 'complete')
+      return { ...known, exportState: status, exportError: '录音文件已移走或改名，备份还在' };
+    return { ...known, ...saveFailed(current, item.error || '录音文件大小不一致') };
   });
   if (terminal)
     await engine('release', { sessionId: session.id, token: session.exportStartedAt }).catch(
       () => {},
     );
+  if (updated.exportState === 'interrupted') await afterFailure(updated);
   return updated;
+}
+// 没存成就自动再试，间隔越来越长；都不成才叫人。用户自己取消的、存好后又移走文件的不再试。
+const RETRY_DELAYS = [30_000, 2 * 60_000, 10 * 60_000, 30 * 60_000, 60 * 60_000];
+function saveFailed(current, message) {
+  const attempts = (current.saveAttempts || 0) + 1;
+  const retry = current.state !== 'legacy' && !/USER_CANCELED/.test(message);
+  const delay = retry && RETRY_DELAYS[attempts - 1];
+  return {
+    exportState: 'interrupted',
+    exportError: message,
+    saveAttempts: retry ? attempts : 0,
+    retryAt: delay ? Date.now() + delay : undefined,
+  };
+}
+async function afterFailure(session) {
+  if (session.retryAt) return planRetry();
+  if ((session.saveAttempts || 0) <= RETRY_DELAYS.length) return;
+  await raiseAlert({
+    kind: 'save',
+    sessionId: session.id,
+    title: '录音还没存成文件',
+    message: `${session.name} 试了几次都没存进下载文件夹，备份还在。点这里打开录音库。`,
+    text: '录音还没存成文件，备份还在，可到录音库重新保存',
+  });
+}
+// 后台随时会被浏览器回收，到点由录音进程叫醒。
+async function planRetry() {
+  const times = (await listSessions()).map((s) => s.retryAt).filter(Boolean);
+  if (times.length) await engine('wake', { at: Math.min(...times) }).catch(() => {});
+}
+async function retrySaves() {
+  for (const s of await listSessions())
+    if (s.retryAt && s.retryAt <= Date.now()) beginExport(s.id, { auto: true }).catch(() => {});
+  await planRetry();
+}
+// 存好满 7 天、录音文件还在原处，备份就自动清理；拿不准的一律留着。
+const KEEP_MS = 7 * 24 * 3600_000;
+const SWEEP_EVERY_MS = 3600_000;
+// 查询下载记录会让浏览器去看一眼文件还在不在，但它约 10 秒才真看一次，之前给的都是旧答案；
+// 所以连问 45 秒，中间只要有一次说不在，就留着备份。机械硬盘要先转起来，也等得到。
+const FILE_CHECK_MS = 3_000;
+const FILE_CHECKS = 16;
+let lastSweep = 0;
+const expired = (s) =>
+  s?.exportState === 'complete' &&
+  s.state !== 'legacy' &&
+  !ACTIVE_STATES.has(s.state) &&
+  !!s.exportedAt &&
+  Date.now() - s.exportedAt >= KEEP_MS;
+async function inPlace(session) {
+  const item = await findDownload(session);
+  return (
+    !!item &&
+    ownsDownload(session, item) &&
+    item.state === 'complete' &&
+    item.exists === true &&
+    item.filename === session.downloadPath &&
+    item.bytesReceived === (session.exportBytes ?? session.bytes)
+  );
+}
+async function sweepBackups() {
+  if (Date.now() - lastSweep < SWEEP_EVERY_MS) return;
+  lastSweep = Date.now();
+  const due = (await listSessions()).filter(expired);
+  const missing = new Set();
+  for (let round = 0; due.length > missing.size && round < FILE_CHECKS; round++) {
+    if (round) await pause(FILE_CHECK_MS);
+    for (const s of due) if (!missing.has(s.id) && !(await inPlace(s))) missing.add(s.id);
+  }
+  for (const { id } of due) {
+    // 大场次的清理会占住录音库一两秒；正在录就留到下次。
+    const state = await engine('status');
+    if (state.active || state.starting) {
+      lastSweep = 0;
+      return;
+    }
+    await locked(id, () => expire(id, missing.has(id))).catch(() => {});
+  }
+}
+async function expire(id, missing) {
+  const session = await getSession(id);
+  // 等待期间用户可能重新保存过或手动清理过，按此刻的样子再核一遍。
+  if (!expired(session) || exporting.has(id)) return;
+  if (missing || !(await inPlace(session))) {
+    await updateSession(id, { keepNote: '没找到当初保存的文件，备份继续留着' });
+    return;
+  }
+  await engine('remove-export', { sessionId: id });
+  await removeSession(id);
 }
 async function reconcile() {
   const candidates = (await listSessions()).filter(
@@ -258,10 +451,11 @@ async function reconcile() {
       )
         return;
       if (!(await settle(current))) {
-        await updateSession(session.id, {
-          exportState: 'interrupted',
-          exportError: '保存被中断，备份还在，可以重新保存',
-        });
+        const failed = await updateSession(session.id, (value) => ({
+          ...value,
+          ...saveFailed(value, '保存被中断，备份还在，可以重新保存'),
+        }));
+        await afterFailure(failed);
         await engine('release', { sessionId: session.id, token: current.exportStartedAt }).catch(
           () => {},
         );
@@ -276,7 +470,8 @@ function beginExport(id, { auto = false } = {}) {
     let session = await getSession(id);
     if (!session || ACTIVE_STATES.has(session.state)) throw new Error('录音尚未结束');
     if (!session.bytes) throw new Error('没有可保存的音频');
-    if (auto && session.exportState !== 'none') return session;
+    const due = session.exportState === 'interrupted' && session.retryAt <= Date.now();
+    if (auto && session.exportState !== 'none' && !due) return session;
     if (session.exportState === 'downloading') {
       const item = await findDownload(session);
       if (item?.state === 'in_progress') return session;
@@ -286,6 +481,10 @@ function beginExport(id, { auto = false } = {}) {
       exportStartedAt: Date.now(),
       exportError: '',
       exportNote: '',
+      keepNote: '',
+      retryAt: undefined,
+      // 用户亲手点的重新计次；自动再试的接着数。
+      ...(auto ? {} : { saveAttempts: 0 }),
       downloadId: undefined,
       exportedAt: undefined,
       exportUrl: undefined,
@@ -317,7 +516,12 @@ function beginExport(id, { auto = false } = {}) {
       await settle(session);
       return await getSession(id);
     } catch (error) {
-      await updateSession(id, { exportState: 'interrupted', exportError: error.message });
+      const failed = await updateSession(id, (current) =>
+        current.exportState === 'interrupted'
+          ? current
+          : { ...current, ...saveFailed(current, error.message) },
+      );
+      await afterFailure(failed).catch(() => {});
       await engine('release', { sessionId: id, token: session.exportStartedAt }).catch(() => {});
       throw error;
     }
@@ -346,6 +550,7 @@ async function stopped(id) {
   }
   if (session?.bytes && !ACTIVE_STATES.has(session.state))
     beginExport(id, { auto: true }).catch(() => {});
+  await alertStopped(session);
 }
 // 收尾时写不进状态（如磁盘满）的录音会一直停在「录制中」。
 // 不是当前正在录、且 10 秒以上没有新写入的，按中断处理并自动保存。
@@ -381,11 +586,14 @@ async function library() {
       });
       if (!claimed) continue;
       await restoreTab(recovered);
+      await alertStopped(recovered);
       // 浏览器被关闭或录音进程丢失后，重开时像正常停止一样自动导出已提交部分。
       if (recovered.bytes) beginExport(recovered.id, { auto: true }).catch(() => {});
     }
   for (const legacy of await engine('legacy-list'))
     if (!(await getSession(legacy.id))) await createSession(legacy);
+  await retrySaves();
+  sweepBackups().catch(() => {});
   return listSessions();
 }
 async function clean(id, proof) {
@@ -425,10 +633,12 @@ async function route(message, sender) {
       await reconcile();
       const sessions = await listSessions();
       const { scheduleIssue = '' } = await chrome.storage.session.get('scheduleIssue');
+      const alert = sender.url === ROOT + 'popup.html' ? await seeAlert() : '';
       return {
         state,
         recent: sessions.slice(0, 6),
         scheduleIssue,
+        alert,
         ...(await microphoneSettings()),
       };
     }
@@ -446,7 +656,7 @@ async function route(message, sender) {
       return serial(async () => {
         const result = await engine('stop');
         if (result?.cancelled) await cancelled(result);
-        else if (result?.id) await stopped(result.id);
+        else if (result?.id && !result.pending) await stopped(result.id);
         return result;
       });
     case 'monitor':
@@ -530,6 +740,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (message.type === 'engine-state') badge(message.state).catch(() => {});
     if (message.type === 'engine-stopped') stopped(message.sessionId).catch(() => {});
     if (message.type === 'engine-cancelled') cancelled(message).catch(() => {});
+    if (message.type === 'wake') retrySaves().catch(() => {});
     if (message.type === 'engine-ready')
       engine('status')
         .then(badge)
@@ -556,6 +767,9 @@ chrome.downloads.onChanged.addListener((delta) => {
         });
     })
     .catch(() => {});
+});
+chrome.notifications.onClicked.addListener((id) => {
+  if (id === ALERT_ID) openAlert().catch(() => {});
 });
 chrome.tabs.onRemoved.addListener((tabId) => {
   serial(async () => {

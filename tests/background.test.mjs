@@ -19,6 +19,10 @@ function harness({
   stopResult = true,
   hangExport = false,
   delayedExists = false,
+  // 网页是否还开着；下载失败的原因；下载记录和文件此刻的样子。
+  tabOpen = true,
+  downloadError = 'FILE_NO_SPACE',
+  item = {},
 } = {}) {
   const local = {},
     temporary = {},
@@ -26,9 +30,17 @@ function harness({
     starts = [],
     downloads = [],
     tabUpdates = [],
-    releases = [];
+    releases = [],
+    badges = [],
+    notices = [],
+    cleared = [],
+    wakes = [],
+    removed = [],
+    opened = [];
+  const disk = { failDownload, item };
   let state = { active: false },
     listener,
+    clickNotice,
     captures = 0,
     exportsStarted = 0,
     searchCount = 0;
@@ -64,6 +76,7 @@ function harness({
       sessions.set(value.id, value);
     },
     async removeSession(id) {
+      removed.push(id);
       sessions.delete(id);
     },
     ACTIVE_STATES: new Set(['recording', 'starting', 'stopping']),
@@ -97,6 +110,10 @@ function harness({
           exportsStarted++;
           return new Promise(() => {});
         }
+        if (message.type === 'wake') {
+          wakes.push(message.at);
+          return { ok: true, data: true };
+        }
         if (message.type === 'legacy-list') return { ok: true, data: [] };
         if (message.type === 'stop') {
           state = { active: false };
@@ -124,25 +141,50 @@ function harness({
     },
     tabs: {
       async get() {
+        if (!tabOpen) throw new Error('No tab');
         return { url: tabUrl, title: 'room', mutedInfo: { muted: true } };
       },
       async update(id, change) {
         tabUpdates.push({ id, ...change });
+        return { id, windowId: 1 };
+      },
+      async create(value) {
+        opened.push(value.url);
       },
       onRemoved: event(),
     },
-    action: { async setBadgeText() {}, async setBadgeBackgroundColor() {} },
+    windows: { async update() {} },
+    action: {
+      async setBadgeText({ text }) {
+        badges.push(text);
+      },
+      async setBadgeBackgroundColor() {},
+      async openPopup() {},
+    },
+    notifications: {
+      onClicked: {
+        addListener(fn) {
+          clickNotice = fn;
+        },
+      },
+      async create(id, value) {
+        notices.push({ id, ...value });
+      },
+      async clear(id) {
+        cleared.push(id);
+      },
+    },
     power: { requestKeepAwake() {}, releaseKeepAwake() {} },
     downloads: {
       onChanged: event(),
       async download(value) {
         downloads.push(value);
-        if (failDownload) throw new Error('FILE_NO_SPACE');
+        if (disk.failDownload) throw new Error(downloadError);
         return 1;
       },
       async search() {
         searchCount++;
-        return downloads.length && !failDownload
+        return (downloads.length && !disk.failDownload) || disk.item.id
           ? [
               {
                 id: 1,
@@ -151,7 +193,8 @@ function harness({
                 exists: delayedExists ? searchCount > 1 : true,
                 bytesReceived: received,
                 filename: 'dukang/test.webm',
-                url: downloads[0].url,
+                url: downloads[0]?.url,
+                ...disk.item,
               },
             ]
           : [];
@@ -172,7 +215,8 @@ function harness({
       crypto: webcrypto,
       URL,
       console,
-      setTimeout,
+      // 后台里的等待（复查文件、看网页还在不在）在测试里缩短。
+      setTimeout: (fn, ms) => setTimeout(fn, Math.min(ms, 5)),
       roomUrl: isRoomUrl,
       isCapturableUrl,
       siteLabel,
@@ -197,6 +241,14 @@ function harness({
     downloads,
     tabUpdates,
     releases,
+    badges,
+    notices,
+    cleared,
+    wakes,
+    removed,
+    opened,
+    disk,
+    clickNotice: () => clickNotice('shiyin-alert'),
     reload,
     request,
     get captures() {
@@ -423,13 +475,13 @@ test('停止后只在标签页仍是同一来源时恢复静音', async () => {
   }
 });
 
-test('定时开始：开始时间随启动交给引擎；超过 12 小时或无效时间被拒绝，不申请采集', async () => {
+test('定时开始：开始时间随启动交给引擎；超过 24 小时或无效时间被拒绝，不申请采集', async () => {
   const h = harness({ tabUrl: 'https://meet.example.com/abc' });
   const startAt = Date.now() + 30 * 60_000;
   const reply = await h.request('start', { tabId: 1, startAt });
   assert.equal(reply.ok, true, reply.error);
   assert.equal(h.starts[0].startAt, startAt);
-  for (const bad of [Date.now() + 13 * 3600_000, Infinity]) {
+  for (const bad of [Date.now() + 25 * 3600_000, Infinity]) {
     const other = harness();
     const rejected = await other.request('start', { tabId: 1, startAt: bad });
     assert.equal(rejected.ok, false);
@@ -459,6 +511,11 @@ test('取消定时开始：只在仍是同一来源时恢复原静音，不触�
 });
 
 const settle = () => new Promise((r) => setTimeout(r, 20));
+// 等到结果出现再往下走，最多 5 秒：死等固定毫秒数，电脑忙时会误报失败。
+const until = async (done) => {
+  const limit = Date.now() + 5000;
+  while (!done() && Date.now() < limit) await new Promise((r) => setTimeout(r, 5));
+};
 
 test('收尾时状态没写进去（如磁盘满）：不在录的旧「录制中」转为中断并自动保存；正在录的不动', async () => {
   const h = harness();
@@ -494,7 +551,7 @@ test('收尾时状态没写进去（如磁盘满）：不在录的旧「录制�
   h.setState({ active: true, id: 'live', tabId: 1 });
   const reply = await h.request('library');
   assert.equal(reply.ok, true, reply.error);
-  await settle();
+  await until(() => h.downloads.length);
   assert.equal(h.sessions.get('stuck').state, 'interrupted');
   assert.equal(h.downloads.length, 1, '自动保存');
   assert.equal(h.sessions.get('live').state, 'recording', '当前正在录的不动');
@@ -643,7 +700,7 @@ test('收尾写状态失败后立刻收到停止通知：就地收敛为中断�
     name: 'stuck.m4a',
   });
   await h.request('engine-stopped', { sessionId: 'stuck' }, 'offscreen.html');
-  await settle();
+  await until(() => h.downloads.length);
   assert.equal(h.sessions.get('stuck').state, 'interrupted');
   assert.equal(h.downloads.length, 1);
 
@@ -660,4 +717,182 @@ test('收尾写状态失败后立刻收到停止通知：就地收敛为中断�
   const retry = await failing.request('export', { sessionId: 'note' });
   assert.equal(retry.ok, false);
   assert.equal(failing.sessions.get('note').exportNote, '');
+});
+
+const idle = (ms = 60) => new Promise((resolve) => setTimeout(resolve, ms));
+const stoppedSession = (values = {}) => ({
+  id: 'session',
+  tabId: 1,
+  sourceOrigin: 'https://galax.lonelyreader.com',
+  state: 'interrupted',
+  stopReason: 'encoder-error',
+  bytes: 10,
+  nextSeq: 1,
+  endedAt: Date.now(),
+  exportState: 'none',
+  name: 'test.webm',
+  ...values,
+});
+
+test('录音自己停了：弹一次系统通知，图标留感叹号，打开面板后才消失', async () => {
+  const h = harness();
+  h.sessions.set('session', stoppedSession());
+  await h.request('engine-stopped', { sessionId: 'session' }, 'offscreen.html');
+  await h.request('engine-stopped', { sessionId: 'session' }, 'offscreen.html');
+  await until(() => h.notices.length && h.badges.at(-1) === '!');
+  assert.equal(h.notices.length, 1);
+  assert.equal(h.notices[0].title, '录音停了');
+  assert.match(h.notices[0].message, /^\d\d:\d\d 编码出错，之前录的都在。点这里接着录。$/);
+  assert.equal(h.notices[0].requireInteraction, true);
+  assert.equal(h.badges.at(-1), '!');
+  // 录音库自己刷新不算看过。
+  assert.equal((await h.request('status', {}, 'recorder.html')).data.alert, '');
+  assert.equal(h.badges.at(-1), '!');
+  assert.match((await h.request('status')).data.alert, /录音停了：编码出错/);
+  assert.equal(h.badges.at(-1), '');
+  assert.equal(h.cleared.length, 1);
+});
+
+test('点通知：回到那个网页直接接着录，感叹号和说明一起收掉', async () => {
+  const h = harness();
+  h.sessions.set('session', stoppedSession());
+  await h.request('engine-stopped', { sessionId: 'session' }, 'offscreen.html');
+  await until(() => h.notices.length);
+  h.clickNotice();
+  await until(() => h.starts.length && h.badges.at(-1) === 'REC');
+  assert.equal(h.starts.length, 1);
+  assert.equal(h.starts[0].tabId, 1);
+  assert.ok(h.tabUpdates.some((t) => t.id === 1 && t.active));
+  assert.equal(h.temporary.alert, undefined);
+  assert.equal(h.badges.at(-1), 'REC');
+});
+
+for (const [name, values, options] of [
+  ['用户点停止', { state: 'ready', stopReason: 'user' }, {}],
+  ['无声停止', { state: 'ready', stopReason: 'silence-timeout' }, {}],
+  ['关掉网页', { stopReason: 'source-ended' }, { tabOpen: false }],
+])
+  test(name + '不弹通知', async () => {
+    const h = harness(options);
+    h.sessions.set('session', stoppedSession(values));
+    await h.request('engine-stopped', { sessionId: 'session' }, 'offscreen.html');
+    await idle();
+    assert.equal(h.notices.length, 0);
+    assert.notEqual(h.badges.at(-1), '!');
+  });
+
+test('保存失败自动再试：到点再存，成功后清掉计数；都不成才叫人', async () => {
+  const h = harness({ failDownload: true });
+  h.sessions.set('session', stoppedSession({ state: 'ready', stopReason: 'user' }));
+  await h.request('engine-stopped', { sessionId: 'session' }, 'offscreen.html');
+  await until(() => h.wakes.length);
+  const session = () => h.sessions.get('session');
+  assert.equal(session().exportState, 'interrupted');
+  assert.equal(session().saveAttempts, 1);
+  assert.ok(session().retryAt > Date.now() + 20_000);
+  assert.equal(h.wakes.at(-1), session().retryAt);
+  // 没到点不提前重试。
+  await h.request('wake', {}, 'offscreen.html');
+  await idle();
+  assert.equal(h.downloads.length, 1);
+  const due = async () => {
+    h.sessions.set('session', { ...session(), retryAt: Date.now() - 1 });
+    await h.request('wake', {}, 'offscreen.html');
+    await until(() => session().retryAt > Date.now() || h.notices.length);
+  };
+  for (let i = 0; i < 4; i++) await due();
+  assert.equal(h.downloads.length, 5);
+  assert.equal(h.notices.length, 0);
+  await due();
+  assert.equal(session().retryAt, undefined);
+  assert.equal(h.notices.length, 1);
+  assert.equal(h.notices[0].title, '录音还没存成文件');
+  h.clickNotice();
+  await until(() => h.opened.length);
+  assert.match(h.opened[0], /recorder\.html$/);
+  h.disk.failDownload = false;
+  await h.request('export', { sessionId: 'session' }, 'recorder.html');
+  assert.equal(session().exportState, 'complete');
+  assert.equal(session().saveAttempts, 0);
+  assert.equal(session().bytes, 10);
+});
+
+test('用户自己取消保存：不自动再试，也不叫人', async () => {
+  const h = harness({ failDownload: true, downloadError: 'USER_CANCELED' });
+  h.sessions.set('session', stoppedSession({ state: 'ready', stopReason: 'user' }));
+  await h.request('engine-stopped', { sessionId: 'session' }, 'offscreen.html');
+  await idle();
+  assert.equal(h.sessions.get('session').retryAt, undefined);
+  assert.equal(h.wakes.length, 0);
+  assert.equal(h.notices.length, 0);
+});
+
+const DAY = 24 * 3600_000;
+const savedFile = { id: 1, filename: 'D:\\dukang\\test.webm', exists: true };
+const savedSession = (values = {}) =>
+  stoppedSession({
+    state: 'ready',
+    stopReason: 'user',
+    exportState: 'complete',
+    downloadId: 1,
+    downloadPath: savedFile.filename,
+    exportedAt: Date.now() - 8 * DAY,
+    ...values,
+  });
+for (const [name, values, item, gone] of [
+  ['存好满 7 天、文件还在：自动清理备份', {}, {}, true],
+  ['存好不到 7 天：留着', { exportedAt: Date.now() - 6 * DAY }, {}, false],
+  ['没存成的：多久都留着', { exportState: 'interrupted', exportedAt: undefined }, {}, false],
+  [
+    '中断后还没存过的：多久都留着',
+    { state: 'interrupted', exportState: 'none', bytes: 0 },
+    {},
+    false,
+  ],
+  ['文件已经不在：留着', {}, { exists: false }, false],
+  ['文件改了位置：留着', {}, { filename: 'D:\\other.webm' }, false],
+  ['文件大小不对：留着', {}, { bytesReceived: 9 }, false],
+  ['下载记录已清空：留着', {}, { id: 0 }, false],
+])
+  test('自动清理：' + name, async () => {
+    const h = harness({ item: { ...savedFile, ...item } });
+    h.sessions.set('session', savedSession(values));
+    await h.request('library', {}, 'recorder.html');
+    if (gone) await until(() => !h.sessions.has('session'));
+    else await idle(400);
+    assert.deepEqual(h.removed, gone ? ['session'] : []);
+    assert.equal(h.sessions.has('session'), !gone);
+  });
+
+test('自动清理：正在录音时不清；到期但文件不在的，录音库里说明备份还留着', async () => {
+  const h = harness({ item: savedFile });
+  h.sessions.set('session', savedSession());
+  h.setState({ active: true, id: 'other', tabId: 1 });
+  await h.request('library', {}, 'recorder.html');
+  await idle(400);
+  assert.equal(h.sessions.has('session'), true);
+  const missing = harness({ item: { ...savedFile, exists: false } });
+  missing.sessions.set('session', savedSession());
+  await missing.request('library', {}, 'recorder.html');
+  await until(() => missing.sessions.get('session').keepNote);
+  assert.match(missing.sessions.get('session').keepNote, /备份继续留着/);
+});
+
+test('再次核对不会把 7 天往后推', async () => {
+  const h = harness({ item: { ...savedFile, url: undefined } });
+  const exportedAt = Date.now() - 3 * DAY;
+  h.sessions.set('session', savedSession({ exportedAt, name: 'test.webm' }));
+  await h.request('show', { sessionId: 'session' }, 'recorder.html');
+  assert.equal(h.sessions.get('session').exportedAt, exportedAt);
+});
+
+test('自动清理：浏览器一开始还说文件在、过一会才发现移走了，备份必须留着', async () => {
+  // 真浏览器约 10 秒才去看一次文件；只问两次曾经误删过备份。
+  const h = harness({ item: { ...savedFile } });
+  h.sessions.set('session', savedSession());
+  await h.request('library', {}, 'recorder.html');
+  setTimeout(() => (h.disk.item.exists = false), 25);
+  await until(() => h.sessions.get('session').keepNote);
+  assert.deepEqual(h.removed, []);
+  assert.match(h.sessions.get('session').keepNote, /备份继续留着/);
 });

@@ -1,5 +1,5 @@
 // 档位不超过 30 分钟：会间休息常见 10–15 分钟，更长的等待只会多录静音。
-export const SILENCE_OPTIONS = Object.freeze([0, 10, 20, 30]);
+export const SILENCE_OPTIONS = Object.freeze([0, 5, 10, 15, 20, 25, 30]);
 export const SILENCE_THRESHOLD_DB = -60;
 const MAX_SAMPLE_GAP_MS = 2000;
 // 旧版的 60 分钟归到最长档，不悄悄关闭用户开过的功能。

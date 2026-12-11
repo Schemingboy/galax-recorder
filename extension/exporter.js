@@ -35,58 +35,35 @@ async function build(id, owner) {
       throw new Error(`备份缺少第 ${seq + 1} 段，已停止保存`);
     blobs.push(chunk.blob);
   }
-  const recorded = new Blob(blobs);
+  const recorded = new Blob(blobs, { type: (session.mime || '').split(';')[0] });
   if (recorded.size !== session.bytes) throw new Error('分片字节总数与记录不一致');
   releaseUrl(id);
-  await removeExportFile(id);
-  const root = await navigator.storage.getDirectory();
-  const fileHandle = await root.getFileHandle(EXPORT_NAMES(id)[finalize ? 0 : 1], {
-    create: true,
-  });
-  let size,
+  // 成品只是把备份里的声音片段按新顺序引用起来，不在浏览器里再写一份：
+  // 备份所在的盘满了，也照样能存到下载文件夹（2026-12-11 C 盘写满时旧做法存不出来）。
+  let file = recorded,
     blocks,
-    note,
-    finalized = false;
-  try {
-    let report;
-    if (finalize)
-      try {
-        report = await writeFile(fileHandle, (write) => finalizeFragmented(recorded, write));
-        size = report.size;
-        finalized = true;
-      } catch (error) {
-        // 整理不成标准 M4A 时，按录制时的原始分片格式保存，至少把声音交到用户手里。
-        await writeFile(fileHandle, (write) => write(recorded));
-        size = recorded.size;
-        note = '未能整理成标准 M4A，已按原始格式保存（' + (error?.message || error) + '）';
-      }
-    else {
-      await writeFile(fileHandle, (write) => write(recorded));
-      size = recorded.size;
+    note;
+  if (finalize)
+    try {
+      const parts = [];
+      const report = await finalizeFragmented(
+        recorded,
+        (part) => parts.push(part),
+        session.segments,
+      );
+      const finalized = new Blob(parts, { type: 'audio/mp4' });
+      if (finalized.size !== report.size) throw new Error('录音文件大小校验失败');
+      // 整理过的成品用分块指纹核对；原样保存的与备份逐段核对。
+      blocks = await blockDigests(finalized);
+      file = finalized;
+      if (report.damaged) note = `有 ${report.damaged} 段备份损坏，已跳过`;
+    } catch (error) {
+      // 整理不成标准 M4A 时，按录制时的原始分片格式保存，至少把声音交到用户手里。
+      note = '未能整理成标准 M4A，已按原始格式保存（' + (error?.message || error) + '）';
     }
-    if (report?.damaged) note = `有 ${report.damaged} 段备份损坏，已跳过`;
-    const file = await fileHandle.getFile();
-    if (file.size !== size) throw new Error('录音文件大小校验失败');
-    // 整理过的成品用分块指纹核对；原样保存的与备份逐段核对。
-    blocks = finalized ? await blockDigests(file) : undefined;
-    const url = URL.createObjectURL(file);
-    urls.set(id, { url, owner });
-    return { url, size, name: session.name, id, blocks, note };
-  } catch (error) {
-    await removeExportFile(id).catch(() => {});
-    throw error;
-  }
-}
-async function writeFile(fileHandle, fill) {
-  const writer = await fileHandle.createWritable();
-  try {
-    const result = await fill((part) => writer.write(part));
-    await writer.close();
-    return result;
-  } catch (error) {
-    await writer.abort().catch(() => {});
-    throw error;
-  }
+  const url = URL.createObjectURL(file);
+  urls.set(id, { url, owner });
+  return { url, size: file.size, name: session.name, id, blocks, note };
 }
 // 返回是否真的释放了该次导出；令牌不符说明已有更新的导出，不能动它。
 export function releaseUrl(id, token) {
@@ -98,7 +75,7 @@ export function releaseUrl(id, token) {
   }
   return false;
 }
-// 下载结束后删除浏览器内的临时成品；分片备份不受影响，需要时可重新导出。
+// 下载结束后释放成品；2.5.0 及更早版本会在浏览器里留一份临时文件，一并删掉。分片备份不受影响。
 export async function releaseExport(id, token) {
   if (!validId(id)) return false;
   if (!releaseUrl(id, token)) {

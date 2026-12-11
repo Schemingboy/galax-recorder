@@ -256,3 +256,33 @@ test('大量样本的分片逐个收集，不因展开参数而栈溢出', async
   const { info } = await finalize(Buffer.concat([init(), fragment(1, many)]));
   assert.equal(info.samples, 200_000);
 });
+
+test('编码器重启过：两段接成一个文件，前一段的残尾不影响后一段', async () => {
+  const head = Buffer.concat([init(), fragment(1, first)]);
+  // 报错时最后一个分片只写出一半；旧做法会把它的长度当真，从后一段中间读起。
+  const torn = fragment(2, second).subarray(0, 60);
+  const tail = Buffer.concat([init(), fragment(1, second)]);
+  const joined = Buffer.concat([head, torn, tail]);
+  const segments = [head.length + torn.length];
+  const scan = await scanFragmented(new Blob([joined]), segments);
+  assert.equal(scan.samples.length, first.length + second.length);
+  const parts = [];
+  const info = await finalizeFragmented(new Blob([joined]), (part) => parts.push(part), segments);
+  const out = Buffer.from(await new Blob(parts).arrayBuffer());
+  assert.equal(out.length, info.size);
+  const mdat = parse(out).find((b) => b.type === 'mdat');
+  assert.deepEqual(
+    out.subarray(mdat.body, mdat.end),
+    Buffer.concat([...first, ...second].map((s) => s.data)),
+  );
+  assert.equal(parse(out).filter((b) => b.type === 'moov').length, 1);
+});
+
+test('重启后音频格式变了不硬接：交给按原始格式保存', async () => {
+  const head = Buffer.concat([init(), fragment(1, first)]);
+  const tail = Buffer.concat([init({ timescale: 44100 }), fragment(1, second)]);
+  await assert.rejects(
+    scanFragmented(new Blob([Buffer.concat([head, tail])]), [head.length]),
+    /格式不同/,
+  );
+});

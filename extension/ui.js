@@ -23,7 +23,7 @@ export function statusLabel(session) {
     return session.state === 'stopping' ? '保存中' : '录制中';
   if (session.exportState === 'preparing') return '保存中';
   if (session.exportState === 'downloading') return '保存中';
-  if (session.exportState === 'interrupted') return '保存失败';
+  if (session.exportState === 'interrupted') return session.exportedAt ? '文件已移走' : '保存失败';
   if (session.state === 'failed' && !session.bytes) return '无音频';
   if (session.state === 'interrupted' || session.state === 'failed')
     return session.exportState === 'complete' ? '中断 · 已保存' : '中断 · 待保存';

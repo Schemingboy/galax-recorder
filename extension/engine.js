@@ -1,4 +1,4 @@
-import { appendChunk, createSession, updateSession } from './store.js';
+import { appendChunk, createSession, getSession, updateSession } from './store.js';
 import {
   microphoneConstraints,
   microphoneError,
@@ -7,12 +7,22 @@ import {
 } from './microphone.js';
 import { SilenceGuard, normalizeSilenceMinutes } from './silence.js';
 const CHUNK_MS = 5000;
-const MAX_QUEUED_BYTES = 16 * 1024 * 1024;
-const MAX_QUEUED_CHUNKS = 12;
+// 磁盘写不进去时分片留在内存里等恢复；约 1 MB/分钟，这个上限够等 4 小时。
+const MAX_QUEUED_BYTES = 256 * 1024 * 1024;
+// 积压超过约 30 秒，或已经写入失败过，就在面板上说明。
+const BLOCKED_CHUNKS = 6;
+const BLOCKED_ISSUE = '磁盘暂时写不进去，录音没有停，恢复后自动补上';
+const MAX_RETRY_MS = 10_000;
+// 编码器多久不出数据就催一次、再多久就换一个。
+const STALL_MS = 30_000;
+const RECYCLE_MS = 40_000;
+// 连续这么多次换上新编码器都没出数据，才算真的录不下去。
+const MAX_RESTARTS = 5;
 const errorText = (error) => error?.message || String(error);
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const STALL_ISSUE = '超过 30 秒没有收到新的录音数据';
-// 定时开始最远 12 小时；超过的视为无效输入。
-export const MAX_SCHEDULE_MS = 12 * 60 * 60 * 1000;
+// 定时开始只选钟点，最远就是明天的同一时刻；超过的视为无效输入。
+export const MAX_SCHEDULE_MS = 24 * 60 * 60 * 1000;
 const tabConstraints = (streamId) => ({
   audio: { mandatory: { chromeMediaSource: 'tab', chromeMediaSourceId: streamId } },
   video: false,
@@ -50,9 +60,13 @@ export class RecordingEngine {
     acquireMicrophone = (constraints) => navigator.mediaDevices.getUserMedia(constraints),
     write = appendChunk,
     stopTimeoutMs = 10_000,
+    flushTimeoutMs = 15_000,
+    retryMs = 500,
   } = {}) {
     this.notify = notify;
     this.stopTimeoutMs = stopTimeoutMs;
+    this.flushTimeoutMs = flushTimeoutMs;
+    this.retryMs = retryMs;
     this.firing = null;
     this.acquire = acquire;
     this.acquireMicrophone = acquireMicrophone;
@@ -101,7 +115,7 @@ export class RecordingEngine {
       silenceRemainingMs: s.silence.remainingMs,
       silenceMonitoring: s.silence.monitoring,
       silenceWaitingForSound: s.silence.waitingForSound,
-      issue: s.issue || s.note || '',
+      issue: s.issue || (this.blocked(s) ? BLOCKED_ISSUE : '') || s.note || '',
       gapCount: s.gaps,
       sourceEnded: s.stream.getTracks().every((t) => t.readyState === 'ended'),
     };
@@ -111,7 +125,7 @@ export class RecordingEngine {
   async start(options) {
     if (this.starting || this.current || this.waiting) throw new Error('已有录音正在进行');
     const startAt = Number(options.startAt) || 0;
-    if (startAt && startAt > Date.now() + MAX_SCHEDULE_MS) throw new Error('定时开始最远 12 小时');
+    if (startAt && startAt > Date.now() + MAX_SCHEDULE_MS) throw new Error('定时开始最远 24 小时');
     this.lastIssue = '';
     if (startAt > Date.now() + 1000) return this.arm(options, startAt);
     return this.begin(options);
@@ -355,10 +369,14 @@ export class RecordingEngine {
         mixedStream,
         mixNodes,
         context: mixContext,
-        recorder: new MediaRecorder(mixedStream || stream, {
-          mimeType: mime,
-          audioBitsPerSecond: format.bitrate,
-        }),
+        format,
+        recorder: null,
+        // 已经用过几个编码器；restarts 是上次出数据之后连续重启的次数。
+        encoders: 0,
+        restarts: 0,
+        recovered: 0,
+        encoderIssue: '',
+        writeFailed: false,
         phase: 'recording',
         queue: Promise.resolve(),
         queuedBytes: 0,
@@ -381,14 +399,6 @@ export class RecordingEngine {
       session.stopped = new Promise((resolve) => {
         session.resolveStopped = resolve;
       });
-      session.recorder.ondataavailable = (event) => this.enqueue(session, event);
-      session.recorder.onerror = (event) => {
-        session.issue = '编码失败：' + errorText(event.error);
-        this.stop('encoder-error').catch(() => {});
-      };
-      session.recorder.onstop = () => {
-        this.finish(session).then(session.resolveStopped, session.resolveStopped);
-      };
       stream.getTracks().forEach((track) =>
         track.addEventListener('ended', () => {
           this.stop('source-ended').catch(() => {});
@@ -416,20 +426,8 @@ export class RecordingEngine {
         !microphoneStream.getAudioTracks().some((t) => t.readyState === 'live')
       )
         throw new Error('麦克风在启动时已断开');
-      session.recorder.start(CHUNK_MS);
-      session.watchdog = setInterval(() => {
-        if (session.phase !== 'recording') return;
-        const idle = Date.now() - session.lastDataAt;
-        if (idle > 30000 && !session.stallReported) {
-          session.stallReported = true;
-          session.issue = STALL_ISSUE;
-          this.emit();
-          try {
-            session.recorder.requestData();
-          } catch {}
-        }
-        if (idle > 60000) this.stop('encoder-stalled').catch(() => {});
-      }, 2000);
+      this.openRecorder(session);
+      session.watchdog = setInterval(() => this.watch(session), 2000);
       this.emit();
       return this.state();
     } catch (error) {
@@ -458,6 +456,117 @@ export class RecordingEngine {
       throw error;
     } finally {
       this.starting = false;
+    }
+  }
+  // 每次都用同一组音源新建编码器；重启后的第一片要标出来，整理成品时分段读。
+  openRecorder(session) {
+    const recorder = new MediaRecorder(session.mixedStream || session.stream, {
+      mimeType: session.meta.mime,
+      audioBitsPerSecond: session.format.bitrate,
+    });
+    let restarted = session.encoders > 0;
+    recorder.ondataavailable = (event) => {
+      if (recorder !== session.recorder || !event.data?.size) return;
+      this.enqueue(session, event, restarted);
+      restarted = false;
+    };
+    // 浏览器报错后还会交出最后一片，再触发 onstop；等 onstop 再处理，才不会丢这一片。
+    recorder.onerror = (event) => {
+      if (recorder === session.recorder) session.encoderIssue = errorText(event.error);
+    };
+    recorder.onstop = () => {
+      if (recorder !== session.recorder) return;
+      if (session.phase === 'recording') this.restartRecorder(session);
+      else this.finish(session).then(session.resolveStopped, session.resolveStopped);
+    };
+    session.recorder = recorder;
+    recorder.start(CHUNK_MS);
+    session.encoders++;
+    session.lastDataAt = Date.now();
+  }
+  // 编码器自己停了。网页（和麦克风）声音还在就换一个接着录，写进同一场录音；
+  // 声音来源没了、或怎么换都不出数据，才真的停。
+  async restartRecorder(session) {
+    if (session.phase !== 'recording' || session.restarting) return;
+    const live = (stream) => stream.getAudioTracks().some((t) => t.readyState === 'live');
+    if (!live(session.stream)) return this.stop('source-ended').catch(() => {});
+    if (session.microphoneStream && !live(session.microphoneStream))
+      return this.stop('microphone-ended').catch(() => {});
+    const fail = () => {
+      session.issue = '编码失败：' + (session.encoderIssue || '长时间没有收到录音数据');
+      return this.stop('encoder-error').catch(() => {});
+    };
+    // 只有分片 MP4 能把两段编码接成一个文件；退回 WebM 的老浏览器仍按中断收尾。
+    if (!/^audio\/mp4/.test(session.meta.mime)) return fail();
+    session.restarting = true;
+    try {
+      while (session.phase === 'recording') {
+        if (session.restarts >= MAX_RESTARTS) return fail();
+        if (session.restarts) await pause(this.retryMs * 2 ** (session.restarts - 1));
+        if (session.phase !== 'recording') return;
+        session.restarts++;
+        try {
+          this.openRecorder(session);
+          return;
+        } catch (error) {
+          session.encoderIssue = errorText(error);
+        }
+      }
+    } finally {
+      session.restarting = false;
+    }
+  }
+  watch(session) {
+    if (session.phase !== 'recording' || session.restarting) return;
+    const idle = Date.now() - session.lastDataAt;
+    if (idle > STALL_MS && !session.stallReported) {
+      session.stallReported = true;
+      session.issue = STALL_ISSUE;
+      this.emit();
+      try {
+        session.recorder.requestData();
+      } catch {}
+    }
+    if (idle <= RECYCLE_MS) return;
+    const recorder = session.recorder;
+    const abandon = () => {
+      if (session.recorder !== recorder || session.phase !== 'recording') return;
+      session.recorder = null;
+      this.restartRecorder(session);
+    };
+    // 先正常停一次，让它交出手里的数据；停不下来再丢开。
+    session.lastDataAt = Date.now();
+    try {
+      recorder.stop();
+      setTimeout(abandon, 3000);
+    } catch {
+      abandon();
+    }
+  }
+  blocked(session) {
+    return session.writeFailed || session.queuedChunks > BLOCKED_CHUNKS;
+  }
+  // 写不进磁盘就一直重试，直到写进去；分片留在内存里，顺序不乱、一片不丢。
+  async commit(session, seq, data, capturedAt, timecode, restarted) {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        if (attempt) {
+          // 上次报错也可能其实已经写成；以账本为准，避免重复写同一片。
+          const saved = await getSession(session.meta.id);
+          if (saved?.nextSeq === seq + 1) {
+            session.writeFailed = false;
+            return saved;
+          }
+        }
+        const meta = await this.write(session.meta.id, seq, data, capturedAt, timecode, restarted);
+        session.writeFailed = false;
+        return meta;
+      } catch (error) {
+        if (error?.permanent) throw error;
+        session.writeFailed = true;
+        this.emit();
+        await pause(Math.min(MAX_RETRY_MS, this.retryMs * 2 ** attempt));
+      }
     }
   }
   setupMeter(session) {
@@ -551,13 +660,15 @@ export class RecordingEngine {
     this.emit();
     return this.state();
   }
-  enqueue(session, event) {
+  enqueue(session, event, restarted = false) {
     // 超时收尾后编码器才迟到的数据不再写入：录音已按已提交的部分结束。
     if (!event.data?.size || session.failed || session.recorderAbandoned) return;
     const now = Date.now(),
       seq = session.nextSeq++;
     if (now - session.lastDataAt > CHUNK_MS * 3) session.gaps++;
     session.lastDataAt = now;
+    if (restarted) session.recovered++;
+    session.restarts = 0;
     // 编码器短暂停滞后恢复：撤掉停滞提示。
     if (session.stallReported) {
       session.stallReported = false;
@@ -568,12 +679,13 @@ export class RecordingEngine {
     session.queue = session.queue.then(async () => {
       try {
         if (!session.failed) {
-          session.meta = await this.write(
-            session.meta.id,
+          session.meta = await this.commit(
+            session,
             seq,
             event.data,
             now,
             event.timecode || 0,
+            restarted,
           );
           this.emit();
         }
@@ -587,8 +699,8 @@ export class RecordingEngine {
         session.queuedChunks--;
       }
     });
-    if (session.queuedBytes > MAX_QUEUED_BYTES || session.queuedChunks > MAX_QUEUED_CHUNKS) {
-      session.issue = '磁盘写入持续落后，已停止录制，备份还在';
+    if (session.queuedBytes > MAX_QUEUED_BYTES) {
+      session.issue = '磁盘长时间写不进去，已停止录制，备份还在';
       this.stop('backpressure').catch(() => {});
     }
   }
@@ -616,7 +728,7 @@ export class RecordingEngine {
     }
     const session = this.current;
     if (!session) return null;
-    if (session.phase === 'stopping') return session.stopped;
+    if (session.phase === 'stopping') return this.settled(session);
     session.phase = 'stopping';
     session.reason = reason;
     if (!['user', 'silence-timeout'].includes(reason) && !session.issue)
@@ -628,7 +740,7 @@ export class RecordingEngine {
     const finishNow = () =>
       this.finish(session).then(session.resolveStopped, session.resolveStopped);
     try {
-      if (session.recorder.state !== 'inactive') session.recorder.stop();
+      if (session.recorder && session.recorder.state !== 'inactive') session.recorder.stop();
       else finishNow();
     } catch {
       finishNow();
@@ -640,7 +752,18 @@ export class RecordingEngine {
       session.issue ||= '编码器没有正常结束，已按已写入的部分收尾';
       finishNow();
     }, this.stopTimeoutMs);
-    return session.stopped;
+    return this.settled(session);
+  }
+  // 磁盘还写不进去时收尾会一直等着补写；不让点停止的人跟着等。写完后照常通知后台保存。
+  settled(session) {
+    let timer;
+    const late = new Promise((resolve) => {
+      timer = setTimeout(
+        () => resolve({ ...session.meta, state: 'stopping', pending: true }),
+        this.flushTimeoutMs,
+      );
+    });
+    return Promise.race([session.stopped, late]).finally(() => clearTimeout(timer));
   }
   async finish(session) {
     if (session.finishing) return session.finishing;
@@ -648,12 +771,16 @@ export class RecordingEngine {
       clearTimeout(session.stopTimer);
       clearInterval(session.watchdog);
       clearInterval(session.meter);
-      // onstop 在最后一次 dataavailable 之后触发，必须等最后一片也提交完成。
-      await session.queue;
+      // onstop 在最后一次 dataavailable 之后触发，声音已收全，先放开网页和麦克风；
+      // 再等最后一片也提交完成。
       session.stream.getTracks().forEach((t) => t.stop());
       session.microphoneStream?.getTracks().forEach((t) => t.stop());
       session.mixedStream?.getTracks().forEach((t) => t.stop());
       await session.context?.close().catch(() => {});
+      await session.queue;
+      const resumed = session.recovered
+        ? `编码器中断过 ${session.recovered} 次，已自动接上，中间可能缺几秒`
+        : '';
       const changes = {
         state: session.failed
           ? 'failed'
@@ -661,7 +788,7 @@ export class RecordingEngine {
             ? 'interrupted'
             : 'ready',
         endedAt: Date.now(),
-        issue: [session.note, session.issue].filter(Boolean).join('；'),
+        issue: [session.note, resumed, session.issue].filter(Boolean).join('；'),
         gapCount: session.gaps,
         stopReason: session.reason || 'user',
       };

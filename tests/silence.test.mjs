@@ -82,7 +82,8 @@ test('本场还没听到声音时不计时：会议晚开不会被误停', () =>
 });
 
 test('档位只到 30 分钟；旧版 60 分钟归到 30，不悄悄关闭', () => {
-  assert.deepEqual([0, 10, 20, 30].map(normalizeSilenceMinutes), [0, 10, 20, 30]);
+  const all = [0, 5, 10, 15, 20, 25, 30];
+  assert.deepEqual(all.map(normalizeSilenceMinutes), all);
   assert.equal(normalizeSilenceMinutes(60), 30);
   assert.equal(normalizeSilenceMinutes(45), 0);
 });

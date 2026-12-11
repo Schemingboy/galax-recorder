@@ -233,52 +233,115 @@ try {
 
   await size(344, 650);
   await go('popup');
-  // 空闲可录：右上角不显示状态；两个轮盘在主按钮下方；无声停止读后台设置。
-  await until(`document.querySelector('#silence').getAttribute('aria-valuetext')==='20 分钟'`);
+  // 空闲可录：右上角不显示状态；四个开关同一种排法；滚筒读后台设置。
+  const now = (id) =>
+    b.evaluate(`Number(document.querySelector('${id}').getAttribute('aria-valuenow'))`);
+  const shown = `[...document.querySelectorAll('#schedule [role=spinbutton]')].map(n=>n.querySelector('[data-selected]').textContent).join(':')`;
+  await until(`document.querySelector('#silence-on').checked`);
+  assert.equal(await now('#silence-minutes'), 20);
   assert.equal(await b.evaluate(`document.querySelector('.state').hidden`), true);
   assert.deepEqual(
-    await b.evaluate(`[...document.querySelectorAll('.dial-label')].map(n=>n.textContent)`),
-    ['定时开始', '无声停止'],
+    await b.evaluate(`[...document.querySelectorAll('.option label span')].map(n=>n.textContent)`),
+    ['麦克风', '本机播放', '定时开始', '无声停止'],
   );
-  assert.deepEqual(
-    await b.evaluate(`[...document.querySelectorAll('.toggles span')].map(n=>n.textContent)`),
-    ['麦克风', '本机播放'],
-  );
-  assert.equal(
-    await b.evaluate(`document.querySelector('#schedule').getAttribute('aria-valuetext')`),
-    '关',
-  );
+  // 对齐：同一列的方框左边缘一致；文字、设备名、滚筒数字的左边缘一致（容差 1 像素）。
+  const columns = await b.evaluate(`(()=>{
+    const text=n=>{const r=document.createRange();r.selectNodeContents(n);return r.getBoundingClientRect().left};
+    const $=s=>document.querySelector(s),left=s=>$(s).getBoundingClientRect().left;
+    return [
+      [left('#microphone'),left('#schedule-on')],[left('#monitor'),left('#silence-on')],
+      [text($('#microphone+span')),text($('#microphone-source')),text($('#schedule-on+span')),left('#schedule-hour')],
+      [text($('#monitor+span')),text($('#silence-on+span')),left('#silence-minutes')]];
+  })()`);
+  for (const edges of columns)
+    assert.ok(Math.max(...edges) - Math.min(...edges) <= 1, JSON.stringify(columns));
+  checks.push({ case: 'popup-options-left-edges-aligned', passed: true, columns });
+  // 没勾选时滚筒停在下一个半点，主按钮仍是「录制」。
+  assert.equal(await b.evaluate(`document.querySelector('#schedule-on').checked`), false);
+  assert.equal((await now('#schedule-minute')) % 30, 0);
   assert.equal(await b.evaluate(`document.querySelector('#record-label').textContent`), '录制');
   await snap('popup-idle');
-  // 无声停止轮盘：键盘下移一格到 30 分钟并保存；档位只有 关/10/20/30。
-  assert.equal(await b.evaluate(`document.querySelectorAll('#silence .wheel-item').length`), 4);
-  await b.evaluate(`document.querySelector('#silence').focus()`);
-  await key('ArrowDown', 40);
-  await until(`calls.some(m=>m.type==='silence-setting'&&m.minutes===30)`);
-  // 滚轮也能拨动。
+  // 无声停止：六档首尾相接，30 再往下是 5；滚轮往回拨又是 30；只存停下来的那一档。
+  await b.evaluate(`document.querySelector('#silence-minutes').focus()`);
+  for (let i = 0; i < 3; i++) await key('ArrowDown', 40);
+  assert.equal(await now('#silence-minutes'), 5);
+  await until(`calls.some(m=>m.type==='silence-setting'&&m.minutes===5)`);
+  assert.equal(
+    await b.evaluate(`calls.some(m=>m.type==='silence-setting'&&m.minutes===30)`),
+    false,
+  );
   await b.evaluate(
-    `document.querySelector('#silence').dispatchEvent(new WheelEvent('wheel',{deltaY:-100,bubbles:true,cancelable:true}))`,
+    `document.querySelector('#silence-minutes').dispatchEvent(new WheelEvent('wheel',{deltaY:-100,bubbles:true,cancelable:true}))`,
   );
-  await until(`calls.some(m=>m.type==='silence-setting'&&m.minutes===20)`, 2000);
-  // 拖动轮盘时跨过一刻钟，定时选项刷新也不能把手下的位置换掉（拖动中不重建）。
-  const dragged = await b.evaluate(
-    `(()=>{const w=document.querySelector('#schedule');w.dataset.dragging='true';const real=Date.now;Date.now=()=>real()+900000;const t=w.querySelector('.wheel-track');t.querySelector('.wheel-item').dataset.mark='x';return new Promise(r=>setTimeout(()=>{const kept=t.querySelector('.wheel-item').dataset.mark==='x';Date.now=real;delete w.dataset.dragging;r(kept)},1300))})()`,
+  await until(`calls.some(m=>m.type==='silence-setting'&&m.minutes===30)`, 2000);
+  // 取消勾选就是关；再勾上回到刚才的分钟数。
+  await b.evaluate(`calls.length=0;document.querySelector('#silence-on').click()`);
+  await until(`calls.some(m=>m.type==='silence-setting'&&m.minutes===0)`);
+  assert.equal(await now('#silence-minutes'), 30);
+  await wait(1200);
+  await snap('popup-silence-off');
+  await b.evaluate(`document.querySelector('#silence-on').click()`);
+  await until(`calls.some(m=>m.type==='silence-setting'&&m.minutes===30)`);
+  checks.push({ case: 'silence-wheel-loops-and-toggles', passed: true });
+  // 定时开始：直接键入钟点，自动勾选；分钟从 55 转到 00，小时跟着进一格，23 点之后是 0 点。
+  await b.evaluate(`document.querySelector('#schedule-hour').focus()`);
+  await key('2', 50);
+  await key('3', 51);
+  await b.evaluate(`document.querySelector('#schedule-minute').focus()`);
+  await key('End', 35);
+  assert.equal(await b.evaluate(shown), '23:55');
+  assert.equal(await b.evaluate(`document.querySelector('#schedule-on').checked`), true);
+  await key('ArrowDown', 40);
+  await until(`${shown}==='00:00'`);
+  await until(`document.querySelector('#record-label').textContent==='预约 明天 00:00'`);
+  await key('ArrowUp', 38);
+  await until(`${shown}==='23:55'`);
+  // 用手拖：跟手走两格，松手后准确停在格子上。
+  const grip = await b.evaluate(
+    `(()=>{const r=document.querySelector('#schedule-hour').getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2}})()`,
   );
-  assert.equal(dragged, true);
-  checks.push({ case: 'wheel-not-rebuilt-while-dragging', passed: true });
-  // 定时开始：选一个时间后主按钮变「预约 hh:mm」，点下去把开始时间交给后台。
-  await b.evaluate(`document.querySelector('#schedule').focus()`);
-  await key('ArrowDown', 40);
-  await key('ArrowDown', 40);
+  const mouse = (type, y) =>
+    b.call('Input.dispatchMouseEvent', {
+      ...{ type, x: grip.x, y, button: 'left', clickCount: 1 },
+      buttons: type === 'mouseReleased' ? 0 : 1,
+    });
+  await mouse('mousePressed', grip.y);
+  for (let i = 1; i <= 13; i++) {
+    await mouse('mouseMoved', grip.y + i * 4);
+    await wait(16);
+  }
+  await snap('popup-wheel-dragging');
+  await wait(120);
+  // 停住再松手，不该再滑。面板每秒刷新也不能把手下的位置换掉。
+  await wait(1100);
+  assert.equal(await now('#schedule-hour'), 21);
+  await mouse('mouseMoved', grip.y + 53);
+  await wait(100);
+  await mouse('mouseReleased', grip.y + 53);
+  await wait(500);
+  assert.equal(await b.evaluate(shown), '21:55');
+  checks.push({ case: 'schedule-typing-carry-and-drag', passed: true });
+  // 取消勾选回到「录制」，滚筒退回下一个半点；点中间的数字就是选它。
+  await b.evaluate(`document.querySelector('#schedule-on').click()`);
+  await until(`document.querySelector('#record-label').textContent==='录制'`);
+  assert.equal((await now('#schedule-minute')) % 30, 0);
+  await mouse('mousePressed', grip.y);
+  await mouse('mouseReleased', grip.y);
+  await until(`document.querySelector('#schedule-on').checked`);
   await until(`document.querySelector('#record-label').textContent.startsWith('预约 ')`);
   await wait(300);
   assert.equal(await b.evaluate(`document.querySelector('#record').dataset.kind`), 'schedule');
   await snap('popup-schedule-picked');
+  await b.call('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-color-scheme', value: 'dark' }],
+  });
+  await snap('popup-schedule-dark');
+  await b.call('Emulation.setEmulatedMedia', { features: [] });
   await b.evaluate(`document.querySelector('#record').click()`);
   await until(`calls.some(m=>m.type==='start')`);
   const startAt = await b.evaluate(`calls.find(m=>m.type==='start').startAt`);
-  assert.ok(startAt > Date.now() && startAt <= Date.now() + 12 * 3600_000, String(startAt));
-  assert.equal(new Date(startAt).getMinutes() % 15, 0);
+  assert.ok(startAt > Date.now() && startAt <= Date.now() + 3600_000, String(startAt));
+  assert.equal(new Date(startAt).getMinutes() % 30, 0);
   // 等待开始：右上角「hh:mm 开始」空心红点；大数字倒计时；主按钮「取消」；轮盘收起。
   await b.evaluate(
     `snapshot.state={active:true,phase:'waiting',tabId:4,title:'周会',startAt:${startAt},monitor:false,microphone:false,silenceStopMinutes:20}`,
@@ -393,15 +456,21 @@ try {
   await until(`document.querySelector('#status').textContent==='不支持此页'`);
   assert.equal(await b.evaluate(`document.querySelector('#record').disabled`), true);
   assert.equal(
-    await b.evaluate(`document.querySelector('#schedule').getAttribute('aria-disabled')`),
+    await b.evaluate(`document.querySelector('#schedule-hour').getAttribute('aria-disabled')`),
     'true',
   );
   assert.equal(
-    await b.evaluate(`document.querySelector('#silence').getAttribute('aria-disabled')`),
+    await b.evaluate(`document.querySelector('#silence-minutes').getAttribute('aria-disabled')`),
     'false',
   );
   await snap('popup-unsupported');
   await b.evaluate(`sessionStorage.removeItem('tabUrl')`);
+  // 录音自己停过：面板用一行橙字说清楚。
+  await go('popup');
+  await b.evaluate(`snapshot.alert='20:15 录音停了：编码出错，之前录的都在'`);
+  await until(`document.querySelector('#notice').textContent.startsWith('20:15 录音停了')`);
+  await snap('popup-alert');
+  checks.push({ case: 'popup-alert-after-unexpected-stop', passed: true });
   checks.push({ case: 'popup-unsupported-page', passed: true });
   await fs.writeFile(new URL('ui-tests.json', dir), JSON.stringify(checks, null, 2));
   console.log(JSON.stringify(checks, null, 2));
