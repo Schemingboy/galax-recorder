@@ -5,8 +5,8 @@
 适用于 Chrome、Edge 等 Chromium 内核浏览器（116 及以上），Windows / macOS 通用，零运行时依赖。
 
 <p align="center">
-  <img src="docs/screenshots/schedule.png" width="340" alt="浅色模式下，用时分滚轮预约 13:30 开始录制" />
   <img src="docs/screenshots/recording.png" width="340" alt="深色模式下同时录制网页和麦克风，居中显示时长和两路音量" />
+  <img src="docs/screenshots/schedule.png" width="340" alt="深色模式下，用时分滚轮预约 13:30 开始录制" />
 </p>
 
 <details>
@@ -39,7 +39,7 @@
 - **小故障不停录**：磁盘一时写不进去、编码器出错都会自己接着录；真停了会弹系统通知，点一下就能继续。保存失败也会自动再试。
 - **断电/误关可找回**：录音中误关浏览器、崩溃或录音进程被回收，重开浏览器后会自动把已存好的部分保存到下载文件夹；网页卡死崩溃时刷新该标签页，录音会继续写进同一个文件。
 
-详细操作说明见 [使用说明](extension/INSTALL.md)。
+[使用说明](extension/INSTALL.md) · [隐私政策](docs/PRIVACY.md)
 
 ## 安装与更新
 
