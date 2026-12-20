@@ -1,4 +1,4 @@
-name: Delivery checks
+name: 拾音 · 检查与打包 ZIP
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
@@ -17,3 +17,14 @@ jobs:
       - run: npm test
       - run: ./scripts/verify-structure.ps1
         shell: pwsh
+      - name: 打包并逐文件核对
+        id: package
+        run: python scripts/package-extension.py
+      - name: 上传 Windows 和 macOS 通用扩展
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !github.event.deleted)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ steps.package.outputs.zip }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 14

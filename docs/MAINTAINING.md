@@ -103,6 +103,9 @@ npm run format:check
 
 ### 打包
 
+- 手动运行 [检查与打包 ZIP](https://github.com/Schemingboy/galax-recorder/actions/workflows/check.yml)，或推送与扩展版本完全匹配的 `vX.Y.Z` 标签。两种方式都在检查通过后上传一个 ZIP，保留 14 天，校验值见运行摘要。普通分支推送和 PR 只验证打包。发布 Release 仍需单独操作。
+- 本地从仓库根目录运行 `python scripts/package-extension.py`（Python 3.10+）。脚本读取 HEAD 已提交的内容，输出到 `dist/<提交号>/`，避免混入本地改动或覆盖已有 Release。旧标签不会自动使用新版工作流。
+
 只跟踪 `.gitignore` 白名单中的交付文件。增加文件时同时更新白名单、结构检查和打包范围；禁止把录音样本、浏览器资料、内部日志或 `node_modules` 上传。
 
 Manifest 与 package.json 的版本必须一致。发布包保留 `extension/`、LICENSE 和必要说明；包含图标及新增模块，并逐文件核对 ZIP 与源码。既有 Release 不覆盖。
