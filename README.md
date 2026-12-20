@@ -70,6 +70,10 @@ Service Worker：chrome.downloads 下载 → 核对终态与字节
 
 ---
 
+## 一键打包
+
+有仓库写入权限的维护者可打开 [拾音 · 检查与打包 ZIP](https://github.com/Schemingboy/galax-recorder/actions/workflows/check.yml)，点 **Run workflow**，选 `main` 并运行。检查通过后，在本次运行页的 **Artifacts** 下载 `shiyin-v版本号.zip`。Windows 和 macOS 共用这个包，解压一次即可按上面的步骤加载。
+
 ## 本地开发与验证
 
 源码位于 `extension/`，无打包构建步骤，改完刷新扩展即可生效。运行公共测试需要 Node.js 22+：

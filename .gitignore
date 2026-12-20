@@ -67,3 +67,4 @@
 !/scripts/
 /scripts/*
 !/scripts/verify-structure.ps1
+!/scripts/package-extension.py
