@@ -6,119 +6,254 @@
     <title>拾音</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
-  <body>
+  <body class="popup">
     <main>
-      <header>
-        <svg class="brand" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-          <rect
-            x="4"
-            y="3"
-            width="20"
-            height="22"
-            rx="6"
-            stroke="currentColor"
-            stroke-width="1.6"
-          />
-          <circle cx="14" cy="12" r="4" stroke="currentColor" stroke-width="1.6" />
-          <path d="M10 20h8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+      <header id="heading">
+        <svg
+          id="mark"
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.6"
+          stroke-linejoin="round"
+          stroke-linecap="round"
+        >
+          <path d="M2 10v4" />
+          <path d="M6 6v12" />
+          <path d="M10 2v20" />
+          <path d="M14 7v10" />
+          <path d="M18 4v16" />
+          <path d="M22 10v4" />
         </svg>
         <h1>拾音</h1>
-        <p class="state" role="status" aria-live="polite">
+        <p class="state" role="status" aria-live="polite" hidden>
           <span id="status"></span><i id="state-dot" aria-hidden="true"></i>
         </p>
+        <nav class="footer" aria-label="其他页面">
+          <button id="file" aria-label="录音库" aria-describedby="file-state">
+            <svg
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+            >
+              <path
+                d="M3 7V6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 9h18"
+              /></svg
+            ><span id="file-state"></span>
+          </button>
+          <button id="microphone-settings" aria-label="设置">
+            <svg
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+            >
+              <path
+                d="M3 7h9m6 0h3M3 17h3m6 0h9M18 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0M12 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0"
+              />
+            </svg>
+          </button>
+        </nav>
       </header>
       <section class="transport" aria-label="录制控制">
-        <div id="elapsed" class="elapsed" role="timer" aria-label="录制时长">00:00:00</div>
-        <meter
-          id="level"
-          min="-100"
-          max="0"
-          low="-60"
-          high="-6"
-          optimum="-24"
-          value="-100"
-          aria-label="音量"
-        ></meter>
-        <button id="record" class="record" disabled>
-          <span class="record-symbol" aria-hidden="true"></span><span id="record-label">录制</span>
-        </button>
-        <div class="options">
-          <div class="option">
-            <label><input id="microphone" type="checkbox" disabled /><span>麦克风</span></label>
-            <button id="microphone-source" class="microphone-source" hidden></button>
-          </div>
-          <div class="option">
-            <label><input id="monitor" type="checkbox" disabled /><span>本机播放</span></label>
-          </div>
-        </div>
-        <div id="dials" class="options">
-          <div class="option">
-            <label><input id="schedule-on" type="checkbox" disabled /><span>定时开始</span></label>
-            <div class="dial" id="schedule">
+        <div id="dials" class="group">
+          <div class="control">
+            <div class="row">
+              <button
+                id="schedule-fold"
+                class="fold"
+                aria-expanded="false"
+                aria-controls="schedule"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linejoin="round"
+                  stroke-linecap="round"
+                >
+                  <path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2" /></svg
+                ><span>定时开始</span><span id="schedule-value" class="value"></span
+                ><svg
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linejoin="round"
+                  stroke-linecap="round"
+                >
+                  <path d="M6 9l6 6 6-6" />
+                </svg>
+              </button>
+              <label class="toggle"
+                ><input
+                  id="schedule-on"
+                  role="switch"
+                  type="checkbox"
+                  aria-label="定时开始"
+                  disabled
+              /></label>
+            </div>
+            <div class="dial" id="schedule" hidden>
+              <span class="band" aria-hidden="true"></span>
               <div id="schedule-hour"></div>
-              <span class="dial-mark" aria-hidden="true">:</span>
+              <i class="colon" aria-hidden="true"></i>
               <div id="schedule-minute"></div>
             </div>
           </div>
-          <div class="option">
-            <label><input id="silence-on" type="checkbox" disabled /><span>无声停止</span></label>
-            <div class="dial" id="silence">
+          <div class="control">
+            <div class="row">
+              <button id="silence-fold" class="fold" aria-expanded="false" aria-controls="silence">
+                <svg
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linejoin="round"
+                  stroke-linecap="round"
+                >
+                  <path d="M3 10v4M7 6v12M11 9v6M15 11v2M19 12h2" /></svg
+                ><span>无声停止</span><span id="silence-value" class="value"></span
+                ><svg
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linejoin="round"
+                  stroke-linecap="round"
+                >
+                  <path d="M6 9l6 6 6-6" />
+                </svg>
+              </button>
+              <label class="toggle"
+                ><input
+                  id="silence-on"
+                  role="switch"
+                  type="checkbox"
+                  aria-label="无声停止"
+                  disabled
+              /></label>
+            </div>
+            <div class="dial" id="silence" hidden>
+              <span class="band" aria-hidden="true"></span>
               <div id="silence-minutes"></div>
-              <span class="dial-unit" aria-hidden="true">分钟</span>
             </div>
           </div>
         </div>
-        <p id="silence-status" class="silence-status" role="timer" hidden></p>
-        <div id="inputs" class="input-levels" hidden>
-          <label
-            ><span>网页</span
-            ><meter
-              id="room-level"
-              min="-100"
-              max="0"
-              value="-100"
-              aria-label="网页声音电平"
-            ></meter
-          ></label>
-          <label
-            ><span>麦克风</span
-            ><meter
-              id="microphone-level"
-              min="-100"
-              max="0"
-              value="-100"
-              aria-label="我的麦克风电平"
-            ></meter
-          ></label>
+        <div id="live" hidden>
+          <div class="readout" id="readout">
+            <div id="elapsed" class="elapsed" role="timer" aria-label="录制时长">00:00:00</div>
+          </div>
+          <div id="inputs" hidden>
+            <div class="channel">
+              <div class="channel-name">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  aria-hidden="true"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="1.75"
+                >
+                  <path
+                    d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM3 9h18M6 6.5h1"
+                  /></svg
+                >网页
+              </div>
+              <meter id="level" min="-100" max="0" value="-100" aria-label="网页音量"></meter>
+            </div>
+            <div class="channel" id="mic-channel">
+              <div class="channel-name">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  aria-hidden="true"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="1.75"
+                >
+                  <path
+                    d="M9 5a3 3 0 0 1 6 0v7a3 3 0 1 1-6 0ZM5 11v1a7 7 0 1 0 14 0v-1M12 19v3"
+                  /></svg
+                >麦克风
+              </div>
+              <meter
+                id="microphone-level"
+                min="-100"
+                max="0"
+                value="-100"
+                aria-label="麦克风音量"
+              ></meter>
+            </div>
+          </div>
         </div>
+        <div class="group options">
+          <div class="control row" id="silence-status" role="timer" hidden>
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              aria-hidden="true"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.75"
+            >
+              <path d="M3 10v4M7 6v12M11 9v6M15 11v2M19 12h2" /></svg
+            ><span id="quiet-label"></span><span id="quiet-time"></span>
+          </div>
+          <div class="control" id="mic-setting">
+            <label class="row"
+              ><svg
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.75"
+                stroke-linejoin="round"
+                stroke-linecap="round"
+              >
+                <path
+                  d="M9 5a3 3 0 0 1 6 0v7a3 3 0 1 1-6 0ZM5 11v1a7 7 0 1 0 14 0v-1M12 19v3"
+                /></svg
+              ><span>麦克风</span
+              ><input id="microphone" role="switch" type="checkbox" aria-label="麦克风" disabled
+            /></label>
+          </div>
+          <label class="control row"
+            ><svg
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+            >
+              <path d="M3 9h4l5-4v14l-5-4H3zM16 9a4.5 4.5 0 0 1 0 6M19 6a9 9 0 0 1 0 12" /></svg
+            ><span>本机播放</span
+            ><input id="monitor" role="switch" type="checkbox" aria-label="本机播放" disabled
+          /></label>
+        </div>
+        <button id="record" class="record" disabled>
+          <span class="record-symbol" aria-hidden="true"></span><span id="record-label">录制</span>
+        </button>
       </section>
       <p id="notice" class="notice" role="status" hidden></p>
-      <nav class="footer" aria-label="其他页面">
-        <button id="file" class="file">
-          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path
-              d="M4 6h6l2 2h8v11H4V6Z"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linejoin="round"
-            />
-          </svg>
-          <span id="file-label">录音库</span><span id="file-state"></span>
-        </button>
-        <button id="microphone-settings" class="settings">
-          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path
-              d="M4 7h10M18 7h2M4 17h4M12 17h8"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linecap="round"
-            />
-            <circle cx="16" cy="7" r="2" stroke="currentColor" stroke-width="1.6" />
-            <circle cx="10" cy="17" r="2" stroke="currentColor" stroke-width="1.6" />
-          </svg>
-          <span>设置</span>
-        </button>
-      </nav>
     </main>
     <script type="module" src="popup.js"></script>
   </body>

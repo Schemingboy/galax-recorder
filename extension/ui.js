@@ -49,3 +49,36 @@ export function friendlyIssue(message) {
     }[message] || message
   );
 }
+
+// 正式录制和麦克风试录共用声柱。只平滑图形，原始 dB 与无声停止判断保持独立。
+export function createChannel(id, count = 17) {
+  const meter = $(id),
+    strip = document.createElement('div');
+  strip.className = 'bars';
+  strip.dataset.meter = id;
+  strip.setAttribute('aria-hidden', 'true');
+  const bars = Array.from({ length: count }, () => document.createElement('i'));
+  strip.append(...bars);
+  meter.after(strip);
+  const history = new Float32Array(count);
+  return (value) => {
+    const valid = Number.isFinite(value);
+    const db = valid ? Math.max(-100, Math.min(0, value)) : -100;
+    meter.value = db;
+    meter.setAttribute('aria-valuetext', valid ? db.toFixed(1) + ' dB' : '电平未确认');
+    strip.dataset.valid = String(valid);
+    if (valid) {
+      const level = Math.max(0.045, (db + 100) / 100);
+      history.copyWithin(0, 1);
+      history[count - 1] = level;
+    } else history.fill(0);
+    for (let i = 0; i < count; i++) {
+      // 中间各格只轻混相邻读数。最右端始终追踪最新读数。
+      const height =
+        i === count - 1
+          ? history[i]
+          : (history[i - 1] ?? history[i]) * 0.2 + history[i] * 0.6 + history[i + 1] * 0.2;
+      bars[i].style.transform = `scaleY(${height})`;
+    }
+  };
+}

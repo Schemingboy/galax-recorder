@@ -57,18 +57,14 @@ header {
   align-items: center;
   gap: 9px;
 }
-.brand {
-  width: 28px;
-  height: 28px;
-  flex: none;
-}
+
 h1 {
   margin: 0;
   font-size: 15px;
   font-weight: 650;
   letter-spacing: 0.02em;
 }
-/* 右上角状态，与左侧产品名对称；没事可说时不出现。 */
+/* 采集状态保留给读屏软件，其他状态显示文字。 */
 .state {
   margin: 0 0 0 auto;
   display: flex;
@@ -103,62 +99,12 @@ h1 {
 .state:has([data-tone='warning']) {
   color: var(--warning);
 }
-.transport {
-  padding: 22px 0 20px;
-  text-align: center;
-}
-.elapsed {
-  font-size: 36px;
-  line-height: 1.4;
-  font-variant-numeric: tabular-nums;
-  font-weight: 400;
-  letter-spacing: 0.015em;
-  margin: 6px 0 12px;
-}
-.meter-track {
-  position: relative;
-  display: block;
-  width: 100%;
-  height: 28px;
-  margin: -10px 0 14px;
-  border-radius: 4px;
-}
-.meter-track::before,
-.meter-fill {
-  content: '';
-  position: absolute;
-  inset: 10px 0;
-  background: var(--surface);
-  border-radius: 4px;
-}
-.meter-fill {
-  background: var(--ok);
-  transform: scaleX(0);
-  transform-origin: left center;
-  transition: transform 250ms linear;
-}
-.meter-track[data-valid='false'] .meter-fill {
-  transition: none;
-}
-.meter-track #level,
-.meter-track meter {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  clip-path: inset(50%);
-  overflow: hidden;
-}
-@media (prefers-reduced-motion: reduce) {
-  .meter-fill,
-  .dial {
-    transition: none;
-  }
-}
+
 .record {
   width: 100%;
   min-height: 48px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 14px;
   background: var(--accent);
   color: #fff;
   display: flex;
@@ -202,240 +148,6 @@ h1 {
 }
 .record[data-kind='cancel'] .record-symbol {
   display: none;
-}
-body[data-recording='true'] .elapsed {
-  color: var(--accent);
-}
-body[data-waiting='true'] .elapsed {
-  color: var(--secondary);
-}
-/* 四个开关同一种排法：两列，方框一条竖线，文字、设备名、滚筒数字另一条竖线。 */
-.options {
-  --indent: 22px;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  align-items: start;
-  margin-top: 14px;
-  text-align: left;
-}
-.options + .options {
-  margin-top: 6px;
-}
-.option {
-  min-width: 0;
-}
-.option label {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 32px;
-  cursor: pointer;
-  font-size: 13px;
-}
-.option input {
-  width: 15px;
-  height: 15px;
-  margin: 0;
-  accent-color: var(--ok);
-  cursor: inherit;
-}
-.option label:has(input:disabled) {
-  color: var(--secondary);
-  cursor: default;
-}
-/* 滚筒：没勾选时变淡，一拨就勾上。 */
-.dial {
-  position: relative;
-  display: flex;
-  align-items: center;
-  height: 108px;
-  padding-left: var(--indent);
-  opacity: 0.55;
-  transition: opacity 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-.dial[data-on] {
-  opacity: 1;
-}
-/* 中间一行是选中值，用一条浅底标出，左边与方框对齐。 */
-.dial::before {
-  content: '';
-  position: absolute;
-  inset: 39px 0;
-  background: var(--surface);
-  border-radius: 8px;
-}
-.wheel {
-  position: relative;
-  width: 28px;
-  height: 100%;
-  overflow: hidden;
-  perspective: 420px;
-  border-radius: 8px;
-  cursor: ns-resize;
-  touch-action: none;
-  user-select: none;
-  -webkit-mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent);
-  mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent);
-}
-/* 键盘操作时在选中的数字下画线；整框会压到旁边的字。 */
-.wheel:focus-visible {
-  outline: none;
-}
-.wheel:focus-visible .wheel-item[data-selected] {
-  text-decoration: underline 2px var(--accent);
-  text-underline-offset: 4px;
-}
-.wheel-cylinder {
-  position: absolute;
-  inset: 41px 0;
-  transform-style: preserve-3d;
-}
-.wheel-item {
-  position: absolute;
-  inset: 0;
-  line-height: 26px;
-  font-size: 18px;
-  color: var(--secondary);
-  font-variant-numeric: tabular-nums;
-  backface-visibility: hidden;
-}
-/* 一位数靠右，紧挨着「分钟」。 */
-#silence-minutes .wheel-item {
-  width: 21px;
-  text-align: right;
-}
-.wheel-item[data-selected] {
-  color: var(--ink);
-}
-.dial[data-on] .wheel-item[data-selected] {
-  font-weight: 600;
-}
-.wheel[aria-disabled='true'] {
-  cursor: default;
-}
-.dial-mark,
-.dial-unit {
-  position: relative;
-}
-.dial-mark {
-  width: 12px;
-  font-size: 18px;
-  line-height: 1;
-  margin-top: -3px;
-}
-.dial-unit {
-  font-size: 12px;
-  color: var(--secondary);
-}
-.silence-status {
-  margin: 12px 0 0;
-  color: var(--secondary);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-.input-levels {
-  display: grid;
-  gap: 8px;
-  margin-top: 10px;
-}
-.microphone-source {
-  display: block;
-  max-width: 100%;
-  margin-top: -6px;
-  padding: 2px 0 2px var(--indent);
-  border: 0;
-  background: none;
-  color: var(--secondary);
-  font-size: 12px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.microphone-source:hover {
-  color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.input-levels label {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: var(--secondary);
-  font-size: 11px;
-}
-.input-levels span {
-  width: 40px;
-  text-align: left;
-}
-.input-levels .meter-track {
-  flex: 1;
-  min-width: 0;
-  height: 22px;
-  margin: 0;
-}
-.input-levels .meter-track::before,
-.input-levels .meter-fill {
-  inset: 8px 0;
-}
-/* 底部只放两个去处：左录音库（带最近一条的状态），右设置。 */
-.footer {
-  display: flex;
-  align-items: center;
-  border-top: 1px solid var(--line);
-}
-.file,
-.settings {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-height: 52px;
-  padding: 12px 0;
-  background: none;
-  border: 0;
-  text-align: left;
-  font-size: 12px;
-}
-.file {
-  flex: 1;
-  min-width: 0;
-}
-.settings {
-  flex: none;
-  padding-left: 16px;
-}
-.file svg,
-.settings svg {
-  width: 20px;
-  height: 20px;
-  flex: none;
-}
-#file-label {
-  flex: none;
-}
-#file-state {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: 11px;
-  color: var(--secondary);
-}
-.settings:hover span {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.file:disabled {
-  color: var(--secondary);
-}
-.file:not(:disabled):hover #file-label {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.file[data-complete='true'] svg,
-.file[data-complete='true'] #file-state {
-  color: var(--ok);
 }
 /* 需要处理的提示：三个页面同一样式，橙色一行字。 */
 .notice {
@@ -493,31 +205,6 @@ dd {
   text-align: right;
   overflow-wrap: anywhere;
 }
-.utility {
-  display: flex;
-  gap: 8px;
-}
-.utility button {
-  flex: 1;
-  min-height: 36px;
-  background: transparent;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  font-size: 12px;
-}
-.utility button:not(:disabled):hover {
-  background: var(--surface);
-}
-.utility button:disabled {
-  color: var(--secondary);
-  opacity: 0.65;
-}
-.detail-note {
-  font-size: 11px;
-  color: var(--secondary);
-  line-height: 1.7;
-  margin: 12px 0 4px;
-}
 [hidden] {
   display: none !important;
 }
@@ -540,5 +227,503 @@ dd {
 @media (max-width: 320px) {
   main {
     padding-inline: 18px;
+  }
+}
+
+:root {
+  --face: #fffefa;
+  --off: #c7cbc6;
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --faint: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.popup {
+  max-width: 100vw;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+.popup main {
+  padding: 14px 18px 18px;
+}
+.popup header {
+  height: 34px;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.popup svg {
+  width: 19px;
+  height: 19px;
+  flex: none;
+  color: var(--secondary);
+}
+.popup header > svg {
+  color: var(--accent);
+  width: 25px;
+  height: 25px;
+}
+.popup h1 {
+  font-size: 17px;
+  letter-spacing: 0.035em;
+}
+.popup .state {
+  flex: none;
+}
+.footer {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+.popup:is([data-recording='true'], [data-waiting='true']) header {
+  flex-wrap: wrap;
+  height: auto;
+}
+.popup header .state {
+  order: 1;
+}
+.footer button,
+.fold {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  padding: 0;
+  border: 0;
+  color: inherit;
+}
+.footer button {
+  height: 34px;
+  width: 34px;
+  border-radius: 50%;
+  position: relative;
+}
+.footer svg {
+  width: 20px;
+  height: 20px;
+}
+.footer button:hover {
+  background: var(--faint);
+}
+#file-state {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+#file[data-alert]::after {
+  content: '';
+  border-radius: 50%;
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  width: 7px;
+  height: 7px;
+  background: var(--warning);
+}
+.group {
+  background: var(--face);
+  padding: 0 14px;
+  border-radius: 17px;
+  margin-bottom: 12px;
+}
+.options {
+  margin-bottom: 16px;
+}
+.control + .control {
+  border-top: 1px solid var(--faint);
+}
+.row {
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  font-size: 15px;
+}
+label.row,
+.toggle {
+  cursor: pointer;
+}
+.row input {
+  appearance: none;
+  cursor: pointer;
+  margin: 0 0 0 auto;
+  width: 35px;
+  height: 21px;
+  background: var(--off);
+  border-radius: 16px;
+  flex: none;
+  padding: 2px;
+  transition: background-color 150ms ease-out;
+}
+.row input:checked {
+  background: var(--ok);
+}
+.row input:before {
+  content: '';
+  display: block;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px #0003;
+  transition:
+    transform 210ms var(--ease),
+    scale 110ms ease-out;
+}
+.row input:checked:before {
+  transform: translateX(14px);
+}
+.row input:disabled,
+.fold:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.row:has(input:checked) svg:first-child {
+  color: var(--ok);
+}
+.toggle {
+  width: 42px;
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+.fold {
+  flex: 1;
+  justify-content: flex-start;
+  gap: 11px;
+  height: 40px;
+  border-radius: 8px;
+}
+.value {
+  margin-left: auto;
+  color: var(--secondary);
+}
+.row:has(input:checked) .value {
+  color: var(--ok);
+  font-weight: 600;
+}
+.fold[aria-expanded='true'] .value {
+  visibility: hidden;
+}
+.fold svg:last-child {
+  width: 14px;
+  height: 14px;
+  transition:
+    transform 160ms var(--ease),
+    color 150ms ease-out;
+}
+.fold[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+.row input:enabled:active:before {
+  scale: 0.91;
+}
+@media (hover: hover) and (pointer: fine) {
+  label:hover input:enabled {
+    background: color-mix(in srgb, var(--off) 80%, var(--ink));
+  }
+  label:hover input:enabled:checked {
+    background: color-mix(in srgb, var(--ok) 84%, var(--ink));
+  }
+  .fold:enabled:hover svg {
+    color: var(--ok);
+  }
+  .fold:enabled:hover svg:last-child {
+    transform: translateY(1.5px);
+  }
+  .fold:enabled[aria-expanded='true']:hover svg:last-child {
+    transform: translateY(-1.5px) rotate(180deg);
+  }
+}
+.dial {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  isolation: isolate;
+  height: 194px;
+  margin: 0 -3px 3px;
+}
+.band {
+  position: absolute;
+  z-index: -1;
+  inset-inline: 0;
+  height: 42px;
+  background: var(--faint);
+  border-radius: 22px;
+}
+.dial[data-on] .band {
+  background: color-mix(in srgb, var(--ok) 12%, var(--paper));
+}
+.wheel {
+  position: relative;
+  width: 78px;
+  height: 100%;
+  cursor: ns-resize;
+  touch-action: none;
+  perspective: 480px;
+  overflow: hidden;
+  mask-image: linear-gradient(transparent, #000 12%, #000 88%, transparent);
+}
+#silence-minutes {
+  width: 100%;
+}
+.wheel[data-dragging] {
+  cursor: grabbing;
+}
+.wheel:focus-visible {
+  outline: none;
+}
+.wheel:focus-visible:after {
+  content: '';
+  position: absolute;
+  top: calc(50% + 17px);
+  left: calc(50% - 16px);
+  width: 32px;
+  height: 2px;
+  background: var(--ok);
+}
+.wheel-cylinder {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+.wheel-item {
+  position: absolute;
+  inset-inline: 0;
+  height: 39px;
+  top: calc(50% - 19.5px);
+  display: grid;
+  place-items: center;
+  font-size: 29px;
+  line-height: 1;
+  backface-visibility: hidden;
+}
+.colon {
+  position: absolute;
+  display: grid;
+  gap: 5px;
+  pointer-events: none;
+}
+.colon:before,
+.colon:after {
+  content: '';
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.popup .notice:not([hidden]) {
+  margin: 12px 0 0;
+}
+
+.readout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 4px 18px;
+}
+.readout .state {
+  margin: 0;
+  font-size: 13px;
+  flex-direction: row-reverse;
+  gap: 8px;
+}
+.elapsed {
+  line-height: 1.16;
+  font-size: 34px;
+  font-weight: 350;
+  letter-spacing: 0.012em;
+}
+body[data-waiting='true'] .elapsed {
+  font-size: 29px;
+}
+
+/* 两种输入模式共享同一计时位置，收音路数只影响下面的波形。 */
+#live:not(:has(#inputs[hidden])) {
+  background: var(--face);
+  border-radius: 16px;
+  margin-bottom: 12px;
+  padding: 20px 16px 16px;
+}
+[data-running] .readout {
+  justify-content: center;
+  padding: 0 0 16px;
+}
+[data-running] .elapsed {
+  font-size: 44px;
+  font-weight: 350;
+  letter-spacing: 0;
+  white-space: nowrap;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+#inputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+.channel {
+  --channel-color: var(--ok);
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 12px;
+  min-width: 0;
+}
+.channel:last-child {
+  --channel-color: var(--accent);
+}
+.channel-name {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  align-items: center;
+  color: var(--secondary);
+  font-size: 13px;
+}
+.channel-name svg {
+  width: 16px;
+  height: 16px;
+  color: var(--channel-color);
+}
+#inputs:has(#mic-channel[hidden]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+#inputs:has(#mic-channel[hidden]) .bars {
+  width: min(100%, 192px);
+  margin-inline: auto;
+  gap: 6px;
+}
+@media (max-width: 320px) {
+  [data-running] .elapsed {
+    font-size: 40px;
+  }
+}
+.channel meter,
+#preview-level {
+  position: absolute;
+  clip-path: inset(50%);
+  height: 1px;
+  width: 1px;
+  overflow: hidden;
+}
+.bars {
+  display: flex;
+  align-items: stretch;
+  gap: 3px;
+  height: 44px;
+  position: relative;
+}
+.bars i {
+  flex: 1;
+  border-radius: 3px;
+  background: var(--channel-color);
+  transform-origin: center;
+  transform: scaleY(0);
+  transition: transform var(--sampling-interval, 250ms) linear;
+}
+.bars[data-valid='false'] i {
+  transition: none;
+}
+.bars[data-valid='false']::after {
+  content: '';
+  position: absolute;
+  inset: calc(50% - 1px) 0 auto;
+  height: 2px;
+  background: var(--line);
+}
+#quiet-time {
+  margin-left: auto;
+  font-size: 16px;
+  font-weight: 550;
+}
+#silence-status[data-counting] #quiet-time {
+  color: var(--warning);
+}
+#silence-status,
+#mic-setting + .row {
+  font-size: 14px;
+}
+.options .control {
+  border-top: 0;
+}
+.options .control:not([hidden]) ~ .control {
+  border-top: 1px solid var(--faint);
+}
+@media (prefers-reduced-motion: reduce) {
+  .bars i {
+    transition: none;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --face: #2b312e;
+    --off: #565e59;
+  }
+  .row input:checked:before {
+    background: var(--paper);
+  }
+}
+@media (max-width: 320px) {
+  .popup main {
+    padding-inline: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .popup *,
+  .popup *:before {
+    transition: none;
+  }
+}
+
+/* 标志仅表示录制在进行。声音有多大由下面两路声柱表达。 */
+[data-running] .state {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.popup[data-running] #mark {
+  background: var(--accent);
+  color: var(--paper);
+  border-radius: 8px;
+  padding: 4px;
+  box-sizing: content-box;
+  width: 19px;
+  height: 19px;
+}
+@keyframes recording-mark {
+  0%,
+  100% {
+    transform: scaleY(0.72);
+  }
+  45% {
+    transform: scaleY(1.08);
+  }
+  75% {
+    transform: scaleY(0.88);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-running] #mark path {
+    transform-origin: 12px 12px;
+    animation: recording-mark 1.56s ease-in-out infinite;
+  }
+  [data-running] #mark path:nth-child(2) {
+    animation-delay: -0.24s;
+  }
+  [data-running] #mark path:nth-child(3) {
+    animation-delay: -0.48s;
+  }
+  [data-running] #mark path:nth-child(4) {
+    animation-delay: -0.72s;
+  }
+  [data-running] #mark path:nth-child(5) {
+    animation-delay: -0.96s;
+  }
+  [data-running] #mark path:nth-child(6) {
+    animation-delay: -1.2s;
   }
 }

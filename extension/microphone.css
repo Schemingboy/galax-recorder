@@ -1,159 +1,200 @@
-body.library main {
-  font-size: 14px;
+.settings-section {
+  background: var(--face);
+  padding: 22px var(--gutter) 20px;
+  border-radius: 16px;
 }
-main > p {
-  line-height: 1.8;
-  color: var(--secondary);
-}
-select {
-  width: 100%;
-  padding: 10px 12px;
-  color: var(--ink);
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  font: inherit;
-}
-#status {
-  color: var(--secondary);
-}
-#status[data-enabled='true'] {
-  color: var(--ok);
-}
-.gain-option {
+.section-head h2 {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 36px;
+  gap: 9px;
+  flex: none;
 }
-.gain-option input {
-  accent-color: var(--ok);
-  width: 16px;
-  height: 16px;
+.section-head svg {
+  color: var(--accent);
+  width: 20px;
+  height: 20px;
 }
-.preview p {
-  margin: 10px 0 0;
+.section-head #status {
+  margin: 0;
   color: var(--secondary);
-  font-size: 12px;
   overflow-wrap: anywhere;
-}
-#preview-level {
-  flex: 1;
+  text-align: right;
   min-width: 0;
-  height: 8px;
 }
-/* 与面板电平同样的圆角轨道。 */
-#preview-level::-webkit-meter-bar {
-  border: 0;
-  border-radius: 4px;
-  background: var(--surface);
+.section-head #status:before {
+  margin: 0 7px 2px 0;
 }
-#preview-level::-webkit-meter-optimum-value,
-#preview-level::-webkit-meter-suboptimum-value,
-#preview-level::-webkit-meter-even-less-good-value {
-  border-radius: 4px;
-  background: var(--ok);
+.section-head #status[data-enabled='true'] {
+  color: var(--ok);
 }
-#playback {
-  display: block;
-  width: 100%;
-  margin-top: 16px;
+
+.section-head {
+  align-items: center;
+  padding-bottom: 16px;
 }
-#actual {
+.section-head #status {
+  padding: 0;
+}
+.field {
+  padding: 14px 0;
+  border-top: 1px solid var(--faint);
+}
+.device-field {
+  position: relative;
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 16px;
+}
+.gain-option {
+  height: auto;
+  min-height: 64px;
+  font-size: var(--control-text);
+}
+.field:last-child,
+.field:has(+ [hidden]:last-child) {
+  padding-bottom: 0;
+}
+.device-field::after {
+  content: '';
+  position: absolute;
+  right: 16px;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--secondary);
+  border-bottom: 1.5px solid var(--secondary);
+  transform: translateY(-2px) rotate(45deg);
+  pointer-events: none;
+}
+select {
+  appearance: none;
+  field-sizing: content;
+  min-width: min(144px, 100%);
+  max-width: min(320px, 100%);
+  justify-self: end;
+  height: 42px;
+  border: none;
+  border-radius: 11px;
+  padding: 0 38px 0 14px;
+  background: var(--faint);
   color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+option {
+  color: var(--ink);
+  background: var(--face);
 }
 select:disabled {
   color: var(--secondary);
-}
-.detail-note {
-  font-size: 13px;
-}
-.settings-actions .primary-action:not(:disabled) {
-  background: var(--ok);
-  border-color: var(--ok);
-  color: var(--paper);
-  font-weight: 600;
-}
-.settings-actions .primary-action:not(:disabled):hover {
-  filter: brightness(0.92);
-}
-#processing-details {
-  border-top: 0;
-  margin-top: 8px;
-}
-#processing-details p {
-  margin-top: 0;
-}
-#processing-details summary {
-  display: list-item;
-  list-style: revert;
-}
-#processing-details summary::-webkit-details-marker {
-  display: inline;
-}
-.settings-section {
-  padding: 24px 0 8px;
-  border-top: 1px solid var(--line);
-}
-/* 节标题左、当前状态右，与面板头部同一结构。 */
-.section-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-}
-.settings-section h2 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-}
-#status {
-  margin: 0;
-  font-size: 13px;
-  text-align: right;
-  overflow-wrap: anywhere;
-}
-.section-head + .detail-note {
-  margin: 4px 0 8px;
-}
-/* 每项一行：左列名称，右列控件和它的说明。 */
-.field {
-  display: grid;
-  grid-template-columns: 64px 1fr;
-  gap: 16px;
-  padding: 16px 0;
-  border-top: 1px solid var(--line);
-}
-.field-label {
-  color: var(--secondary);
-  font-size: 13px;
-  padding-top: 9px;
-}
-.field-body {
-  min-width: 0;
-}
-.field-body > .detail-note {
-  margin: 6px 0 0;
-  font-size: 12px;
-}
-.gain-option {
-  min-height: 38px;
+  cursor: default;
 }
 .preview-row {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 20px;
+  --sampling-interval: 150ms;
+  --channel-color: var(--accent);
 }
-.preview-row .utility {
-  flex: none;
+.preview-row .bars {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
 }
-.preview-row .utility button {
-  padding-inline: 18px;
+.preview-row .bars[data-valid='false'] i {
+  transform: scaleY(0.08) !important;
+  background: var(--line);
+}
+.preview-row .bars[data-valid='false']:after {
+  display: none;
+}
+#preview-time {
+  font-size: var(--control-text);
+  font-variant-numeric: tabular-nums;
+}
+#preview {
+  min-height: 40px;
+  min-width: 106px;
+  white-space: nowrap;
+}
+#preview:before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  background: var(--accent);
+  border-radius: 50%;
+}
+#preview[data-live]:before {
+  border-radius: 2px;
+}
+.preview p {
+  margin: 8px 0 0;
+  line-height: 1.65;
+  font-size: var(--caption);
+  overflow-wrap: anywhere;
+  color: var(--secondary);
+}
+#preview-status,
+#actual {
+  color: var(--ink);
+}
+#playback {
+  width: 100%;
+  display: block;
+  margin: 12px 0 0;
+}
+#processing {
+  margin: 0;
 }
 .settings-actions {
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  gap: 12px;
+}
+.settings-actions button {
+  flex: 1;
+  min-height: 48px;
+  font-size: var(--control-text);
+  border-radius: 14px;
+  background: var(--face);
+}
+.settings-actions .primary-action {
+  font-weight: 600;
+}
+.settings-actions .primary-action:enabled {
+  background: var(--ok);
+  color: var(--paper);
+}
+.settings-actions .primary-action:enabled:hover {
+  background: color-mix(in srgb, var(--ok) 86%, var(--ink));
 }
 .settings-actions + .notice {
-  margin-top: 12px;
+  margin: 14px 4px;
+}
+
+@media (max-width: 540px) {
+  .settings-section {
+    padding-block: 16px;
+  }
+  .section-head {
+    gap: 10px;
+  }
+  .preview-row {
+    gap: 8px;
+  }
+  .preview-row .bars {
+    gap: 2px;
+  }
+  .settings-actions {
+    gap: 8px;
+  }
+  .settings-actions button {
+    padding-inline: 6px;
+  }
+  .preview-row .bars i:nth-child(even) {
+    display: none;
+  }
+  .device-field {
+    gap: 12px;
+  }
 }

@@ -1,4 +1,4 @@
-import { $, request, duration, statusLabel } from './ui.js';
+import { $, request, duration, statusLabel, createChannel } from './ui.js';
 import { isCapturableUrl } from './sites.js';
 import { SILENCE_OPTIONS } from './silence.js';
 import { Wheel } from './wheel.js';
@@ -40,17 +40,71 @@ function chooseTime() {
   startAt = nextAt(hours.value, minutes.value);
   paint();
 }
+let ac,
+  master,
+  tap,
+  last = -1;
+function prepareSound() {
+  if (busy || snapshot?.state?.active || !window.AudioContext) return;
+  if (!ac) {
+    ac = new AudioContext({ latencyHint: 'interactive' });
+    master = ac.createGain();
+    master.connect(ac.destination);
+    // 用短泛音留下清亮的触点，较低的共鸣稍晚消失，快速连拨时减弱敲击感。
+    tap = ac.createBuffer(1, Math.ceil(ac.sampleRate * 0.023), ac.sampleRate);
+    const data = tap.getChannelData(0);
+    for (let i = 0; i < data.length; i++) {
+      const t = i / ac.sampleRate,
+        T = 2 * Math.PI * t;
+      const body = 0.87 * Math.sin(T * 1230) * Math.exp(-t * 230);
+      const edge =
+        0.57 * Math.sin(T * 2215) * Math.exp(-t * 420) +
+        0.24 * Math.sin(T * 3560) * Math.exp(-t * 820);
+      data[i] = (body + edge) * (1 - Math.exp(-t * 8900)) * (1 - i / (data.length - 1));
+    }
+  }
+  if (ac.state === 'suspended') ac.resume().catch(() => {});
+}
+function tick(pitch) {
+  if (busy || snapshot?.state?.active || !ac || ac.state !== 'running') return;
+  const now = ac.currentTime,
+    dt = now - last;
+  if (dt < 0.026) return;
+  last = now;
+  const hit = ac.createBufferSource(),
+    gain = ac.createGain();
+  hit.buffer = tap;
+  hit.playbackRate.value = pitch;
+  gain.gain.value = 0.063 * Math.min(1, 0.4 + dt * 4.5);
+  hit.connect(gain).connect(master);
+  hit.start();
+}
+
+const dials = ['schedule', 'silence'];
+function expand(id) {
+  for (const wheel of [minutes, hours, silence]) wheel.land();
+  for (const name of dials) {
+    $(name).hidden = name !== id;
+    $(name + '-fold').setAttribute('aria-expanded', String(name === id));
+  }
+  if (id) prepareSound();
+}
+for (const name of dials) {
+  $(name + '-fold').addEventListener('click', () => expand($(name).hidden ? name : null));
+}
 const hours = new Wheel($('schedule-hour'), {
+  onTick: () => tick(0.93),
   label: '定时开始，时',
   options: range(0, 23, 1, two),
   onChange: chooseTime,
 });
 const minutes = new Wheel($('schedule-minute'), {
+  onTick: () => tick(1.02),
   label: '定时开始，分',
   options: range(0, 55, 5, two),
   onChange: chooseTime,
   // 分钟从 55 转到 00，小时跟着进一格；往回转就退一格。
-  onTurn: (turns) => hours.spin(turns),
+  onTurn: (turns) => hours.spin(turns, { instant: true, silent: true }),
 });
 // 停下后再保存：转动时会连续经过几档。
 function saveSilence(value) {
@@ -71,41 +125,42 @@ function saveSilence(value) {
   paint();
 }
 const silence = new Wheel($('silence-minutes'), {
+  onTick: () => tick(0.98),
   label: '无声停止，分钟',
   options: SILENCE_OPTIONS.filter(Boolean).map((m) => ({ value: m, text: String(m) })),
   onChange: saveSilence,
 });
 // 关掉时滚筒停在上次用的分钟数，再勾上就是它。
 silence.set(Number(localStorage.getItem('silenceMinutes')) || 20);
-// 保留原生电平语义，只对可见填充做合成层过渡。界面不用悬停提示。
-const meters = new Map();
-for (const id of ['level', 'room-level', 'microphone-level']) {
-  const meter = $(id),
-    track = document.createElement('div'),
-    fill = document.createElement('div');
-  track.className = 'meter-track';
-  track.dataset.meter = id;
-  fill.className = 'meter-fill';
-  fill.setAttribute('aria-hidden', 'true');
-  meter.before(track);
-  track.append(meter, fill);
-  meters.set(id, { meter, track, fill });
-}
-function setLevel(id, value) {
-  const { meter, track, fill } = meters.get(id);
-  const valid = Number.isFinite(value);
-  const db = valid ? Math.max(-100, Math.min(0, value)) : -100;
-  meter.value = db;
-  meter.setAttribute('aria-valuetext', valid ? db.toFixed(1) + ' dB' : '电平未确认');
-  track.dataset.valid = String(valid);
-  fill.style.transform = `scaleX(${(db + 100) / 100})`;
-  fill.style.background = db > -6 ? 'var(--warning)' : 'var(--ok)';
-}
+const webLevel = createChannel('level'),
+  micLevel = createChannel('microphone-level');
 function paintLevels(state = {}) {
   const active = state.active && state.phase === 'recording';
-  setLevel('level', active ? state.levelDb : null);
-  setLevel('room-level', active ? state.roomLevelDb : null);
-  setLevel('microphone-level', active && state.microphone ? state.microphoneLevelDb : null);
+  webLevel(active ? (state.microphone ? state.roomLevelDb : state.levelDb) : null);
+  micLevel(active && state.microphone && !state.microphoneMuted ? state.microphoneLevelDb : null);
+}
+function paintSilence(state) {
+  const limit = state.silenceStopMinutes;
+  const visible = !!(state.active && limit && state.phase !== 'stopping');
+  $('silence-status').hidden = !visible;
+  if (!visible) return;
+  const remaining = state.silenceRemainingMs;
+  const waiting = state.phase === 'waiting';
+  const counting =
+    !waiting && state.silenceMonitoring && Number.isFinite(remaining) && remaining < limit * 60000;
+  $('silence-status').toggleAttribute('data-counting', counting);
+  $('quiet-label').textContent = counting ? '距自动停止' : '无声停止';
+  const listening = !waiting && state.silenceWaitingForSound;
+  $('quiet-time').hidden = !!listening;
+  if (listening) {
+    $('quiet-time').textContent = '';
+    return;
+  }
+  $('quiet-time').textContent = counting
+    ? duration(Math.ceil(remaining / 1000) * 1000).slice(3)
+    : !waiting && !state.silenceMonitoring && !state.silenceWaitingForSound
+      ? '电平待确认'
+      : limit + '′';
 }
 function paint() {
   const state = snapshot?.state || {},
@@ -115,7 +170,13 @@ function paint() {
     capturable = isCapturableUrl(tab?.url);
   document.body.dataset.recording = String(recording);
   document.body.dataset.waiting = String(waiting);
-  // 右上角只在有事要说时出现：录制中、等待开始、保存中、此页不支持、连接问题。
+  const running = recording && state.phase === 'recording';
+  document.body.toggleAttribute('data-running', running);
+  // 计时始终留在录制区。只有预约与保存需要在它旁边显示状态。
+  const status = $('status').parentElement;
+  const anchor = state.active ? $('elapsed') : $('file').parentElement;
+  if (status.nextElementSibling !== anchor) anchor.before(status);
+  if (master) master.gain.value = busy || state.active ? 0 : 1;
   const [label, tone] = !snapshot
     ? ['未连接', 'warning']
     : waiting
@@ -127,15 +188,18 @@ function paint() {
         : capturable
           ? ['', '']
           : ['不支持此页', 'idle'];
-  $('status').textContent = label;
+  if ($('status').textContent !== label) $('status').textContent = label;
   $('state-dot').dataset.tone = tone;
   $('status').parentElement.hidden = !label;
   $('elapsed').textContent = duration(
     waiting ? state.startAt - Date.now() : recording ? Date.now() - state.startedAt : 0,
   );
   $('elapsed').setAttribute('aria-label', waiting ? '距开始' : '录制时长');
-  // 等待中还没有声音可显示；开着麦克风时下面已有网页、麦克风两条，不再重复总电平。
-  meters.get('level').track.hidden = waiting || (recording && !!state.microphone);
+  $('inputs').hidden = !recording;
+  $('mic-setting').hidden = !!state.active;
+  $('mic-channel').hidden = !state.microphone;
+  // 每秒的状态刷新不重复追加电平样本。
+  if (!recording || state.phase === 'stopping') paintLevels();
   // 选好的时间过了就取消勾选；没选时滚筒跟着时钟走到下一个半点。
   if (startAt && startAt <= Date.now()) startAt = 0;
   if (!startAt && !hours.moving && !minutes.moving) {
@@ -169,7 +233,12 @@ function paint() {
   $('microphone').disabled = busy || !snapshot || state.active || state.starting;
   $('microphone').checked = state.active ? !!state.microphone : !!snapshot?.microphone;
   // 两个滚筒是开始前的选择；开始后收起，只留无声停止的进度。
+  $('live').hidden = !state.active;
+  if (state.active && !$('dials').hidden) expand(null);
   $('dials').hidden = !!state.active;
+  $('schedule-value').textContent = two(hours.value) + ':' + two(minutes.value);
+  $('schedule-fold').disabled = busy || !snapshot || !capturable;
+  $('silence-fold').disabled = busy || !snapshot;
   const noSchedule = busy || !snapshot || !capturable;
   $('schedule-on').disabled = noSchedule;
   $('schedule-on').checked = !!startAt;
@@ -182,32 +251,15 @@ function paint() {
   $('silence').toggleAttribute('data-on', !!quietLimit);
   silence.setDisabled(busy || !snapshot);
   if (pendingSilence === null && quietLimit) silence.set(quietLimit);
+  $('silence-value').textContent = silence.value + '′';
+  $('silence-fold').setAttribute('aria-label', '无声停止，' + silence.value + ' 分钟');
   const stopAfter = state.silenceStopMinutes;
-  const silenceText =
-    !state.active || !stopAfter || state.phase === 'stopping'
-      ? ''
-      : waiting
-        ? '无声停止 · ' + stopAfter + ' 分钟'
-        : state.silenceMonitoring
-          ? '距自动停止 ' + duration(state.silenceRemainingMs)
-          : state.silenceWaitingForSound
-            ? '无声停止 · ' + stopAfter + ' 分钟 · 等待声音'
-            : '无声停止 · 电平待确认';
-  $('silence-status').hidden = !silenceText;
-  $('silence-status').textContent = silenceText;
-  $('microphone-source').hidden = !$('microphone').checked;
-  // 只写设备名，放在「麦克风」开关下面，点一下去设置页换设备。
-  $('microphone-source').textContent = recording
-    ? state.microphoneLabel || '名称未提供'
-    : snapshot?.microphoneConfigured
-      ? snapshot.microphoneDeviceLabel || '已选设备'
-      : '待选择';
-  $('microphone-source').title = $('microphone-source').textContent;
-  $('inputs').hidden = !recording || !state.microphone;
-  paintLevels(state);
-  $('file-label').textContent = '录音库';
+  paintSilence(state);
   $('file-state').textContent = latest ? statusLabel(latest) : '暂无录音';
-  $('file').dataset.complete = String(latest?.exportState === 'complete');
+  $('file').toggleAttribute(
+    'data-alert',
+    !!latest && ['保存失败', '中断 · 待保存', '待保存'].includes(statusLabel(latest)),
+  );
   const stale =
     recording && state.committedAt && Date.now() - state.committedAt > 20000
       ? '写入延迟，备份状态待确认'
@@ -262,6 +314,7 @@ async function refresh() {
 async function act(operation) {
   if (busy) return;
   busy = true;
+  if (master) master.gain.value = 0;
   actionError = '';
   paint();
   try {
@@ -290,13 +343,20 @@ $('record').addEventListener('click', () =>
   }),
 );
 $('schedule-on').addEventListener('change', () => {
-  if ($('schedule-on').checked) return chooseTime();
+  if ($('schedule-on').checked) {
+    expand('schedule');
+    return chooseTime();
+  }
+  minutes.land();
+  hours.land();
   startAt = 0;
   paint();
 });
-$('silence-on').addEventListener('change', () =>
-  saveSilence($('silence-on').checked ? silence.value : 0),
-);
+$('silence-on').addEventListener('change', () => {
+  silence.land();
+  if ($('silence-on').checked) expand('silence');
+  saveSilence($('silence-on').checked ? silence.value : 0);
+});
 $('monitor').addEventListener('change', () => {
   const on = $('monitor').checked;
   act(() => request('monitor', { on }));
@@ -316,7 +376,6 @@ $('microphone').addEventListener('change', () => {
   });
 });
 $('microphone-settings').addEventListener('click', () => act(() => request('open-microphone')));
-$('microphone-source').addEventListener('click', () => act(() => request('open-microphone')));
 $('file').addEventListener('click', () => act(() => request('open-library')));
 try {
   [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -334,8 +393,10 @@ const meterTimer = setInterval(async () => {
     // 只读实时内存，避免按电平刷新频率重复对账数据库和下载状态。
     const state = await request('status', { target: 'offscreen' });
     if (snapshot?.state?.active && snapshot.state.id === sessionId) {
-      snapshot.state = state;
-      paintLevels(state);
+      if (state.id === sessionId && state.phase === snapshot.state.phase) {
+        paintLevels(state);
+        paintSilence(state);
+      }
     }
   } catch {
     paintLevels();

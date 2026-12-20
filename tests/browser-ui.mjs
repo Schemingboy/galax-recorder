@@ -32,6 +32,14 @@ async function snap(name) {
   assert.equal(await b.evaluate('document.documentElement.scrollWidth>innerWidth'), false);
   await b.screenshot(new URL(name + '.png', dir));
 }
+async function checkType(control, caption, sizes) {
+  assert.deepEqual(
+    await b.evaluate(
+      `['h1','h2','${control}','${caption}'].map(s=>parseFloat(getComputedStyle(document.querySelector(s)).fontSize))`,
+    ),
+    sizes,
+  );
+}
 async function key(key, code) {
   await b.call('Input.dispatchKeyEvent', {
     type: 'keyDown',
@@ -52,7 +60,7 @@ window.snapshot={state:{active:false},recent:[],monitor:false,microphone:true,mi
 window.items=[{id:'saved',title:'周五读书会',state:'ready',exportState:'complete',bytes:6,startedAt:1796342400000,endedAt:1796346000000,name:'dukang-saved.webm'}, {id:'retry',title:'中断后的录音',state:'interrupted',exportState:'interrupted',bytes:12345,startedAt:1796342400000,name:'dukang-retry.webm',exportError:'USER_CANCELED'}, {id:'empty',title:'未收到录音',state:'failed',exportState:'none',bytes:0,startedAt:1796342400000,name:'dukang-empty.webm',microphone:true,issue:'没有录到可保存的音频'}];
 Object.defineProperty(navigator.permissions,'query',{value:async()=>({state:permission})});
 Object.defineProperty(navigator.mediaDevices,'enumerateDevices',{value:async()=>[{kind:'audioinput',deviceId:'headset',label:'耳机麦克风'}]});
-Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{const c=new AudioContext();contexts.push(c);await c.resume();const s=c.createMediaStreamDestination().stream;streams.push(s);const t=s.getAudioTracks()[0];Object.defineProperty(t,'label',{value:'耳机麦克风'});Object.defineProperty(t,'getSettings',{value:()=>({deviceId:'headset',noiseSuppression:true,echoCancellation:true,autoGainControl:true})});return s;}});
+Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{const c=new AudioContext();contexts.push(c);await c.resume();const dest=c.createMediaStreamDestination(),osc=c.createOscillator(),gain=c.createGain();gain.gain.value=0.025;osc.connect(gain).connect(dest);osc.start();const s=dest.stream;streams.push(s);const t=s.getAudioTracks()[0];Object.defineProperty(t,'label',{value:'耳机麦克风'});Object.defineProperty(t,'getSettings',{value:()=>({deviceId:'headset',noiseSuppression:true,echoCancellation:true,autoGainControl:true})});return s;}});
 window.chrome={tabs:{query:async()=>[{id:4,url:sessionStorage.tabUrl||'https://galax.lonelyreader.com/room',title:'杜康坊'}]},runtime:{sendMessage:async m=>{calls.push(m);
  if(m.type==='status')return{ok:true,data:m.target==='offscreen'?snapshot.state:snapshot};if(m.type==='library')return{ok:true,data:items};
  if(m.type==='export')return await new Promise(r=>{window.finishExport=()=>{window.finishExport=null;r({ok:false,error:'保存已取消，备份还在'})}});
@@ -71,24 +79,67 @@ try {
   // 设置页：标题「设置」；「麦克风」一节，状态在节标题右侧；各项按 设备 → 音量 → 试录 排成行；
   // 无声停止已回到面板，设置页不再出现。
   assert.equal(await b.evaluate(`document.querySelector('h1').textContent`), '设置');
-  assert.equal(await b.evaluate(`document.querySelector('h2').textContent`), '麦克风');
+  assert.equal(await b.evaluate(`document.querySelector('h2').textContent.trim()`), '麦克风');
   await until(`document.querySelector('#status').textContent.startsWith('已开启')`);
   assert.equal(
     await b.evaluate(`document.querySelector('#status').parentElement.className`),
     'section-head',
   );
   assert.deepEqual(
-    await b.evaluate(`[...document.querySelectorAll('.field-label')].map(n=>n.textContent)`),
-    ['设备', '音量', '试录'],
+    await b
+      .evaluate(`[...document.querySelectorAll('.field')].map(n=>n.innerText.trim())`)
+      .then((parts) => [parts[0].startsWith('输入设备'), parts[1], parts[2]]),
+    [true, '自动调节音量', '试录 10 秒'],
   );
   assert.equal(await b.evaluate(`document.querySelectorAll('#silence-options').length`), 0);
   checks.push({ case: 'settings-microphone-rows-status-in-heading', passed: true });
+  assert.equal(
+    await b.evaluate("document.querySelector('#auto-gain').getAttribute('role')"),
+    'switch',
+  );
+  await b.evaluate("document.querySelector('#preview').click()");
+  await until("document.querySelector('#preview').hasAttribute('data-live')");
+  await until("document.querySelector('[data-meter=preview-level]').dataset.valid==='true'");
+  await until("document.querySelector('#preview-level').value>-60 && contexts[0].currentTime>0.9");
+  await snap('microphone-live');
+  await b.evaluate("document.querySelector('#preview').click()");
+  await until(
+    "!document.querySelector('#playback').hidden && !document.querySelector('#preview').disabled",
+  );
+  await b.evaluate(
+    "(()=>{const a=document.querySelector('#playback');a.muted=true;return a.play()})()",
+  );
+  await until("document.querySelector('#playback').currentTime>0");
+  assert.equal(
+    await b.evaluate("streams.every(s=>s.getTracks().every(t=>t.readyState==='ended'))"),
+    true,
+  );
+  checks.push({ case: 'settings-preview-meter-audio-and-release', passed: true });
+  await go('microphone');
+  await until("document.querySelector('#status').textContent.startsWith('已开启')");
   const settingsHeight = await b.evaluate('document.documentElement.scrollHeight');
+  await checkType('#device', '#status', [24, 17, 15, 13]);
   await snap('microphone-ready');
+  const deviceLayout = await b.evaluate(`(()=>{
+    const select=document.querySelector('#device'), option=select.selectedOptions[0];
+    const label=option.textContent, right=document.querySelector('#auto-gain').getBoundingClientRect().right;
+    const results=['耳机麦克风','麦克风阵列 (Realtek Audio)','HyperX QuadCast S (USB Advanced Audio Device)'].map(name=>{
+      option.textContent=name;
+      const rect=select.getBoundingClientRect();
+      return [rect.width,Math.abs(rect.right-right)];
+    });
+    option.textContent=label;
+    return results;
+  })()`);
+  assert.equal(deviceLayout[0][0], 144);
+  assert(deviceLayout[1][0] > 144 && deviceLayout[1][0] < 320);
+  assert.equal(deviceLayout[2][0], 320);
+  assert(deviceLayout.every(([, offset]) => offset < 1));
+  checks.push({ case: 'device-width-follows-selected-name', passed: true });
   await b.evaluate(
     `document.querySelector('#device').value='';document.querySelector('#device').dispatchEvent(new Event('change'))`,
   );
-  assert.equal(await b.evaluate(`document.querySelector('#default-note').hidden`), false);
+  assert.equal(await b.evaluate(`document.querySelector('#device').value`), '');
   await b.evaluate(
     `document.querySelector('#device').value='headset';document.querySelector('#device').dispatchEvent(new Event('change'));document.querySelector('#authorize').click()`,
   );
@@ -101,6 +152,7 @@ try {
   assert.equal(await b.evaluate(`document.querySelector('#processing-details').open`), false);
   await snap('microphone-saved');
   await size(390, 844);
+  await checkType('#device', '#status', [20, 16, 14, 13]);
   await snap('microphone-narrow');
   await b.call('Emulation.setEmulatedMedia', {
     features: [{ name: 'prefers-color-scheme', value: 'dark' }],
@@ -118,19 +170,39 @@ try {
 
   await size(900);
   await go('recorder');
-  // 录音库：标题只有「录音库」；每条顺序为 标题/状态 → 文件名 → 信息 → 提示 → 操作。
+  // 录音库：标题只有「录音库」；每条顺序为 标题/状态 → 信息（展开查看文件名） → 提示 → 操作。
   assert.equal(await b.evaluate(`document.querySelector('h1').textContent`), '录音库');
   assert.deepEqual(
     await b.evaluate(`[...document.querySelector('[data-id=retry]').children].map(n=>n.className)`),
-    ['recording-top', 'filename', 'meta', 'issue', 'utility'],
+    ['recording-top', 'file-info', 'utility'],
+  );
+  assert.equal(
+    await b.evaluate(`document.querySelector('[data-id=retry] .state').textContent`),
+    '保存已取消',
   );
   // 录音库与设置页同宽。
-  const libraryWidth = await b.evaluate(
-    `document.querySelector('main').getBoundingClientRect().width`,
+  await checkType('.recording button', '.date', [24, 17, 15, 13]);
+  await snap('library-ready');
+  assert.equal(await b.evaluate("document.querySelector('.file-info').open"), false);
+  await b.evaluate(
+    "document.querySelector('.file-info summary').click();document.querySelector('#refresh').click()",
   );
+  await until("!!document.querySelector('.file-info[open] .filename')");
+  await b.evaluate("document.querySelector('.file-info summary').click()");
+  checks.push({ case: 'library-filename-disclosure-survives-refresh', passed: true });
+  await b.evaluate("document.querySelector('#settings').click()");
+  await until("calls.some(m=>m.type==='open-microphone')");
+  await size(320);
+  await checkType('.recording button', '.date', [20, 16, 14, 13]);
+  await snap('library-compact');
+  await size(900);
+  const libraryWidth = await b.evaluate(
+    `document.querySelector('.recording').getBoundingClientRect().width`,
+  );
+  assert.equal(libraryWidth, 560);
   await go('microphone');
   assert.equal(
-    await b.evaluate(`document.querySelector('main').getBoundingClientRect().width`),
+    await b.evaluate(`document.querySelector('.settings-section').getBoundingClientRect().width`),
     libraryWidth,
   );
   await go('recorder');
@@ -240,29 +312,23 @@ try {
   await until(`document.querySelector('#silence-on').checked`);
   assert.equal(await now('#silence-minutes'), 20);
   assert.equal(await b.evaluate(`document.querySelector('.state').hidden`), true);
-  assert.deepEqual(
-    await b.evaluate(`[...document.querySelectorAll('.option label span')].map(n=>n.textContent)`),
-    ['麦克风', '本机播放', '定时开始', '无声停止'],
-  );
-  // 对齐：同一列的方框左边缘一致；文字、设备名、滚筒数字的左边缘一致（容差 1 像素）。
-  const columns = await b.evaluate(`(()=>{
-    const text=n=>{const r=document.createRange();r.selectNodeContents(n);return r.getBoundingClientRect().left};
-    const $=s=>document.querySelector(s),left=s=>$(s).getBoundingClientRect().left;
-    return [
-      [left('#microphone'),left('#schedule-on')],[left('#monitor'),left('#silence-on')],
-      [text($('#microphone+span')),text($('#microphone-source')),text($('#schedule-on+span')),left('#schedule-hour')],
-      [text($('#monitor+span')),text($('#silence-on+span')),left('#silence-minutes')]];
-  })()`);
-  for (const edges of columns)
+  assert.equal(await b.evaluate("document.querySelectorAll('.dial:not([hidden])').length"), 0);
+  const columns = await b.evaluate(`(()=>{const left=n=>n.getBoundingClientRect().left;
+    return [[...document.querySelectorAll('.row input')].map(left),[...document.querySelectorAll('.row:has(input) span:not(.value), .fold span:not(.value)')].map(left)]})()`);
+  for (const edges of columns) {
+    assert.equal(edges.length, 4);
     assert.ok(Math.max(...edges) - Math.min(...edges) <= 1, JSON.stringify(columns));
-  checks.push({ case: 'popup-options-left-edges-aligned', passed: true, columns });
+  }
+  checks.push({ case: 'popup-switches-aligned-folds-closed', passed: true, columns });
   // 没勾选时滚筒停在下一个半点，主按钮仍是「录制」。
   assert.equal(await b.evaluate(`document.querySelector('#schedule-on').checked`), false);
   assert.equal((await now('#schedule-minute')) % 30, 0);
   assert.equal(await b.evaluate(`document.querySelector('#record-label').textContent`), '录制');
   await snap('popup-idle');
   // 无声停止：六档首尾相接，30 再往下是 5；滚轮往回拨又是 30；只存停下来的那一档。
-  await b.evaluate(`document.querySelector('#silence-minutes').focus()`);
+  await b.evaluate(
+    `document.querySelector('#silence-fold').click();document.querySelector('#silence-minutes').focus()`,
+  );
   for (let i = 0; i < 3; i++) await key('ArrowDown', 40);
   assert.equal(await now('#silence-minutes'), 5);
   await until(`calls.some(m=>m.type==='silence-setting'&&m.minutes===5)`);
@@ -284,7 +350,9 @@ try {
   await until(`calls.some(m=>m.type==='silence-setting'&&m.minutes===30)`);
   checks.push({ case: 'silence-wheel-loops-and-toggles', passed: true });
   // 定时开始：直接键入钟点，自动勾选；分钟从 55 转到 00，小时跟着进一格，23 点之后是 0 点。
-  await b.evaluate(`document.querySelector('#schedule-hour').focus()`);
+  await b.evaluate(
+    `document.querySelector('#schedule-fold').click();document.querySelector('#schedule-hour').focus()`,
+  );
   await key('2', 50);
   await key('3', 51);
   await b.evaluate(`document.querySelector('#schedule-minute').focus()`);
@@ -307,7 +375,7 @@ try {
     });
   await mouse('mousePressed', grip.y);
   for (let i = 1; i <= 13; i++) {
-    await mouse('mouseMoved', grip.y + i * 4);
+    await mouse('mouseMoved', grip.y + i * 6);
     await wait(16);
   }
   await snap('popup-wheel-dragging');
@@ -315,9 +383,9 @@ try {
   // 停住再松手，不该再滑。面板每秒刷新也不能把手下的位置换掉。
   await wait(1100);
   assert.equal(await now('#schedule-hour'), 21);
-  await mouse('mouseMoved', grip.y + 53);
+  await mouse('mouseMoved', grip.y + 79);
   await wait(100);
-  await mouse('mouseReleased', grip.y + 53);
+  await mouse('mouseReleased', grip.y + 79);
   await wait(500);
   assert.equal(await b.evaluate(shown), '21:55');
   checks.push({ case: 'schedule-typing-carry-and-drag', passed: true });
@@ -353,61 +421,127 @@ try {
   );
   assert.equal(await b.evaluate(`document.querySelector('#state-dot').dataset.tone`), 'waiting');
   assert.equal(await b.evaluate(`document.querySelector('#dials').hidden`), true);
+  assert.equal(await b.evaluate("document.querySelector('#quiet-time').textContent"), '20′');
+  assert.equal(await b.evaluate("document.querySelector('#monitor').disabled"), false);
+  assert.equal(await b.evaluate("document.querySelector('#mic-setting').hidden"), true);
   assert.equal(
-    await b.evaluate(`document.querySelector('#silence-status').textContent`),
-    '无声停止 · 20 分钟',
+    await b.evaluate("document.querySelector('.state').nextElementSibling.id"),
+    'elapsed',
   );
-  assert.equal(await b.evaluate(`document.querySelector('#monitor').disabled`), false);
-  assert.equal(await b.evaluate(`document.querySelector('#microphone').disabled`), true);
-  // 状态与产品名左右对称：状态贴右边。
-  const edges = await b.evaluate(
-    `(()=>{const h=document.querySelector('header').getBoundingClientRect(),s=document.querySelector('.state').getBoundingClientRect();return Math.round(h.right-s.right)})()`,
-  );
-  assert.equal(edges, 0);
   // 等待中：倒计时读作「距开始」；还没有声音，不显示空电平条。
   assert.equal(
     await b.evaluate(`document.querySelector('#elapsed').getAttribute('aria-label')`),
     '距开始',
   );
-  assert.equal(await b.evaluate(`document.querySelector('[data-meter="level"]').hidden`), true);
+  assert.equal(await b.evaluate(`document.querySelector('#inputs').hidden`), true);
   await snap('popup-waiting');
-  checks.push({ case: 'popup-dials-schedule-waiting-status-corner', passed: true });
+  checks.push({ case: 'popup-dials-schedule-waiting-status', passed: true });
   await b.evaluate(
     `snapshot.state={active:true,phase:'recording',tabId:4,startedAt:Date.now()-600000,levelDb:-25,microphone:true,microphoneLabel:'耳机麦克风',roomLevelDb:-25,microphoneLevelDb:-24,silenceStopMinutes:20,silenceRemainingMs:1199000,silenceMonitoring:true}`,
   );
   await until(`document.querySelector('#status').textContent==='录制中'`);
-  await snap('popup-recording');
-  assert.match(
-    await b.evaluate(`document.querySelector('#silence-status').textContent`),
-    /^距自动停止 /,
+  assert.equal(
+    await b.evaluate(
+      "document.querySelector('#readout #elapsed')!==null && document.body.hasAttribute('data-running')",
+    ),
+    true,
   );
+  assert.equal(
+    await b.evaluate("document.querySelector('.state').getBoundingClientRect().width<=1"),
+    true,
+  );
+  const measureRecording = () =>
+    b.evaluate(`(()=>{
+    const rect=s=>document.querySelector(s).getBoundingClientRect();
+    const middle=b=>b.left+b.width/2;
+    const timer=rect('#elapsed'),inputs=rect('#inputs'),header=rect('#heading');
+    return {top:timer.top,bottom:timer.bottom,center:middle(timer),gap:inputs.top-timer.bottom,headerGap:timer.top-header.bottom,offset:Math.abs(middle(inputs)-middle(timer)),width:timer.width,available:inputs.width};
+  })()`);
+  const dual = await measureRecording();
+  assert.ok(
+    dual.offset < 1 && dual.headerGap >= 16 && dual.gap >= 12 && dual.width <= dual.available,
+    JSON.stringify(dual),
+  );
+  await snap('popup-recording');
+  assert.equal(
+    await b.evaluate("document.querySelector('#quiet-label').textContent"),
+    '距自动停止',
+  );
+  assert.equal(await b.evaluate("document.querySelector('#quiet-time').textContent"), '19:59');
+  await b.evaluate('snapshot.state.silenceRemainingMs=1200000');
+  await until("document.querySelector('#quiet-label').textContent==='无声停止'");
+  assert.equal(await b.evaluate("document.querySelector('#quiet-time').textContent"), '20′');
+  await b.evaluate(
+    'Object.assign(snapshot.state,{silenceWaitingForSound:true,silenceMonitoring:false,silenceRemainingMs:null})',
+  );
+  await until("document.querySelector('#quiet-time').hidden");
+  assert.equal(await b.evaluate("document.querySelector('#quiet-label').textContent"), '无声停止');
+  assert.equal(await b.evaluate("document.querySelector('#quiet-time').textContent"), '');
+  checks.push({ case: 'popup-silence-countdown-reset-and-wait', passed: true });
   assert.equal(
     await b.evaluate(`document.querySelector('#monitor').closest('label').textContent.trim()`),
     '本机播放',
   );
-  // 录制中：无声停止进度在开关下方；只有一个状态点；标题只有产品名；面板不用悬停提示。
+  // 录制中：无声停止进度在播放开关上方；只有一个状态点；标题只有产品名；面板不用悬停提示。
   assert.equal(await b.evaluate(`document.querySelector('h1').textContent`), '拾音');
   assert.equal(await b.evaluate(`document.querySelectorAll('#connection, .connection').length`), 0);
   assert.equal(await b.evaluate(`document.querySelector('#state-dot').dataset.tone`), 'recording');
   assert.equal(
-    await b.evaluate(
-      `document.querySelectorAll('[title]:not(#microphone-source), [role=tooltip], #silence-stop').length`,
-    ),
+    await b.evaluate(`document.querySelectorAll('[title], [role=tooltip], #silence-stop').length`),
     0,
   );
-  // 底部只有两个去处：录音库和设置；没有「详情」折叠和「刷新」（面板每秒自动更新）。
+  // 顶部只有两个去处：录音库和设置；没有「详情」折叠和「刷新」（面板每秒自动更新）。
   assert.deepEqual(
     await b.evaluate(`[...document.querySelectorAll('.footer button')].map(n=>n.id)`),
     ['file', 'microphone-settings'],
   );
   assert.equal(await b.evaluate(`document.querySelectorAll('#refresh, main > details').length`), 0);
   checks.push({ case: 'popup-recording-single-dot-no-tooltips-footer', passed: true });
-  // 开着麦克风：只显示网页、麦克风两条，不再重复总电平；只录网页时才显示总电平。
-  assert.equal(await b.evaluate(`document.querySelector('[data-meter="level"]').hidden`), true);
-  assert.equal(await b.evaluate(`document.querySelector('#inputs').hidden`), false);
-  await b.evaluate(`snapshot.state.microphone=false`);
-  await until(`!document.querySelector('[data-meter="level"]').hidden`);
-  checks.push({ case: 'popup-levels-no-duplicate-with-microphone', passed: true });
+  assert.equal(await b.evaluate("document.querySelectorAll('#inputs .bars i').length"), 34);
+  assert.equal(await b.evaluate("document.querySelector('#inputs').hidden"), false);
+  assert.equal(await b.evaluate("!document.querySelector('#mic-channel').hidden"), true);
+  assert.equal(
+    await b.evaluate(
+      "document.body.innerText.includes('当前网页')||document.body.innerText.includes('耳机麦克风')",
+    ),
+    false,
+  );
+  await until(
+    "document.querySelector('#microphone-level').value===-24&&document.querySelector('#level').value===-25",
+  );
+  await b.evaluate('snapshot.state.microphone=false');
+  await until(
+    "document.querySelector('#mic-channel').hidden&&document.querySelector('#microphone-level').value===-100",
+  );
+  assert.equal(
+    await b.evaluate(`(()=>{
+const centered=node=>{const box=node.getBoundingClientRect();return box.left+box.width/2};
+const panel=centered(document.querySelector('#inputs'));
+return Math.abs(centered(document.querySelector('[data-meter=level]'))-panel)<1&&document.querySelector('#mic-channel').getBoundingClientRect().width===0;
+})()`),
+    true,
+  );
+  const web = await measureRecording();
+  assert.ok(Math.abs(dual.top - web.top) < 1 && Math.abs(dual.center - web.center) < 1);
+  await snap('popup-web-only');
+  await size(320);
+  await b.evaluate('snapshot.state.startedAt=Date.now()-360000000');
+  await until("document.querySelector('#elapsed').textContent.startsWith('100:')");
+  const long = await measureRecording();
+  assert.ok(
+    long.offset < 1 && long.gap >= 12 && long.width <= long.available,
+    JSON.stringify(long),
+  );
+  await snap('popup-long-web');
+  await size(344);
+  checks.push({
+    case: 'popup-stable-centered-duration-below-header',
+    passed: true,
+    dual,
+    web,
+    long,
+  });
+  checks.push({ case: 'popup-two-inputs-no-subtitles-web-only-centered', passed: true });
   // 电平缺失或无效时立即清空，不能继续显示有声状态。
   await b.evaluate(`snapshot.state.levelDb=null`);
   await until(`document.querySelector('[data-meter="level"]').dataset.valid==='false'`);
@@ -415,13 +549,13 @@ try {
   await b.evaluate(`snapshot.state.levelDb=-80`);
   await wait(400);
   const frames = await b.evaluate(`(async()=>{
-    const fill=document.querySelector('[data-meter="level"] .meter-fill');
+    const fill=document.querySelector('[data-meter="level"] i:last-child');
     const values=[];
     snapshot.state.levelDb=-20;
     const start=performance.now();
     while(performance.now()-start<600){
       await new Promise(requestAnimationFrame);
-      values.push(new DOMMatrix(getComputedStyle(fill).transform).a);
+      values.push(new DOMMatrix(getComputedStyle(fill).transform).d);
     }
     return values;
   })()`);
@@ -432,7 +566,9 @@ try {
     features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
   });
   assert.equal(
-    await b.evaluate(`getComputedStyle(document.querySelector('.meter-fill')).transitionDuration`),
+    await b.evaluate(
+      `getComputedStyle(document.querySelector('.bars i:last-child')).transitionDuration`,
+    ),
     '0s',
   );
   await b.evaluate(`snapshot.state={active:false}`);

@@ -11,64 +11,88 @@
   <body class="library">
     <main>
       <header>
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          aria-hidden="true"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="2.6"
+        >
+          <path d="M2 10v4M6 6v12M10 2v20M14 7v10M18 4v16M22 10v4" />
+        </svg>
         <h1>设置</h1>
-        <div class="utility"><button id="library">录音库</button></div>
+        <div class="utility">
+          <button id="library">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              aria-hidden="true"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.75"
+            >
+              <path
+                d="M3 7V6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 9h18"
+              /></svg
+            >录音库
+          </button>
+        </div>
       </header>
       <section class="settings-section" aria-labelledby="microphone-title">
         <div class="section-head">
-          <h2 id="microphone-title">麦克风</h2>
+          <h2 id="microphone-title">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              aria-hidden="true"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.75"
+            >
+              <path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 1 1-6 0ZM5 11v1a7 7 0 1 0 14 0v-1M12 19v3" /></svg
+            >麦克风
+          </h2>
           <p id="status" role="status">读取权限</p>
         </div>
-        <p class="detail-note">把你的麦克风和网页声音录进同一个文件。边听边录建议戴耳机。</p>
-        <div class="field">
-          <span id="device-label" class="field-label">设备</span>
-          <div class="field-body">
-            <select id="device" aria-labelledby="device-label" disabled>
-              <option value="__choose__">请选择麦克风</option>
-            </select>
-            <p id="default-note" class="detail-note" hidden>
-              跟随系统默认设备，不跟随会议网页里的选择。
-            </p>
-          </div>
+        <div class="field device-field">
+          <label id="device-label" for="device">输入设备</label>
+          <select id="device" disabled>
+            <option value="__choose__">请选择麦克风</option>
+          </select>
         </div>
-        <div class="field">
-          <span class="field-label">音量</span>
-          <div class="field-body">
-            <label class="gain-option"
-              ><input id="auto-gain" type="checkbox" checked disabled />自动调节</label
-            >
-            <p class="detail-note">底噪明显时可关闭，用同一设备重新试录对比。</p>
+        <label class="field row gain-option"
+          >自动调节音量<input id="auto-gain" type="checkbox" role="switch" checked disabled
+        /></label>
+        <div id="preview-section" class="field preview" hidden>
+          <div class="preview-row">
+            <div class="utility"><button id="preview" disabled>试录 10 秒</button></div>
+            <meter
+              id="preview-level"
+              min="-100"
+              max="0"
+              value="-100"
+              aria-label="试录麦克风电平"
+            ></meter
+            ><span id="preview-time" role="timer" aria-label="试录时长" hidden>00:00</span>
           </div>
-        </div>
-        <div id="preview-section" class="field" hidden>
-          <span class="field-label">试录</span>
-          <div class="field-body preview" aria-label="麦克风试录">
-            <div class="preview-row">
-              <div class="utility"><button id="preview" disabled>试录 10 秒</button></div>
-              <meter
-                id="preview-level"
-                min="-100"
-                max="0"
-                value="-100"
-                aria-label="试录麦克风电平"
-              ></meter>
-            </div>
-            <p id="preview-status" role="status">先安静 3 秒，再说一句话。</p>
-            <audio id="playback" aria-label="回听麦克风试录" controls hidden></audio>
+          <p id="preview-status" role="status"></p>
+          <audio id="playback" aria-label="回听麦克风试录" controls hidden></audio>
+          <details id="processing-details" hidden>
+            <summary>声音处理详情</summary>
             <p id="actual" hidden></p>
-            <details id="processing-details" hidden>
-              <summary>声音处理详情</summary>
-              <p id="processing" class="detail-note" hidden></p>
-            </details>
-            <p class="detail-note">只在本页回听，不会保存。</p>
-          </div>
+            <p id="processing" hidden></p>
+          </details>
         </div>
-        <div class="utility settings-actions">
-          <button id="authorize" class="primary-action" disabled>允许使用麦克风</button>
-          <button id="disable" disabled>关闭麦克风</button>
-        </div>
-        <p id="notice" class="notice" role="status" hidden></p>
       </section>
+      <div class="utility settings-actions">
+        <button id="authorize" class="primary-action" disabled>允许使用麦克风</button>
+        <button id="disable" disabled>关闭麦克风</button>
+      </div>
+      <p id="notice" class="notice" role="status" hidden></p>
     </main>
     <script type="module" src="microphone-settings.js"></script>
   </body>

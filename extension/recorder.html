@@ -10,8 +10,47 @@
   <body class="library">
     <main>
       <header>
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          aria-hidden="true"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="2.6"
+        >
+          <path d="M2 10v4M6 6v12M10 2v20M14 7v10M18 4v16M22 10v4" />
+        </svg>
         <h1>录音库</h1>
-        <div class="utility"><button id="refresh">刷新</button></div>
+        <div class="utility">
+          <button id="refresh">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              aria-hidden="true"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.75"
+            >
+              <path d="M20 11a8 8 0 1 0-2.1 6.5M20 5v6h-6" /></svg
+            >刷新</button
+          ><button id="settings">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              aria-hidden="true"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.75"
+            >
+              <path
+                d="M3 7h9m6 0h3M3 17h3m6 0h9M18 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0M12 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0"
+              /></svg
+            >设置
+          </button>
+        </div>
       </header>
       <p id="notice" class="notice" role="status" hidden></p>
       <p id="empty" class="empty" role="status">读取中</p>

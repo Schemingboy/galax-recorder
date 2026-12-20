@@ -1,4 +1,4 @@
-import { $, request } from './ui.js';
+import { $, request, createChannel } from './ui.js';
 import {
   microphoneConstraints,
   microphoneError,
@@ -13,6 +13,8 @@ let busy = false,
   draftLoaded = false;
 let stream, context, recorder, timer, meterTimer, previewUrl, lease, controller, finishPreview;
 const choose = '__choose__';
+const previewLevel = createChannel('preview-level', 35);
+previewLevel(null);
 function paint() {
   const locked = busy || active;
   $('preview-section').hidden = permission !== 'granted';
@@ -20,17 +22,26 @@ function paint() {
   $('auto-gain').disabled = locked;
   $('authorize').disabled = locked || (permission === 'granted' && $('device').value === choose);
   $('authorize').textContent = permission === 'granted' ? '保存并开启' : '允许使用麦克风';
-  $('default-note').hidden = permission !== 'granted' || $('device').value !== '';
   $('disable').disabled = locked || !snapshot?.microphone;
   $('preview').disabled =
     active || (busy && !finishPreview) || permission !== 'granted' || $('device').value === choose;
+  $('preview').toggleAttribute('data-live', !!finishPreview);
+  $('preview-time').hidden = !finishPreview;
+  $('preview-status').hidden = !finishPreview;
   $('preview').textContent = finishPreview ? '结束试录' : '试录 10 秒';
-  $('status').dataset.enabled = String(snapshot?.microphone && permission === 'granted');
+  $('status').dataset.enabled = String(
+    !!snapshot?.microphone && snapshot.microphoneConfigured && permission === 'granted',
+  );
+  const sameDevice =
+    $('device').value === (snapshot?.microphoneDeviceId || '') &&
+    $('device').selectedOptions[0]?.textContent === snapshot?.microphoneDeviceLabel;
   $('status').textContent = active
     ? '录制中 · 停止后可改'
     : snapshot?.microphone && permission === 'granted'
       ? snapshot.microphoneConfigured
-        ? '已开启 · ' + (snapshot.microphoneDeviceLabel || '已选麦克风')
+        ? sameDevice
+          ? '已开启'
+          : '已开启 · ' + (snapshot.microphoneDeviceLabel || '已选麦克风')
         : '需重新选择设备'
       : permission === 'denied'
         ? '已被浏览器阻止'
@@ -92,7 +103,7 @@ function releaseMedia() {
   stream = null;
   context?.close().catch(() => {});
   context = null;
-  $('preview-level').value = -100;
+  previewLevel(null);
 }
 async function withMicrophone(fn) {
   if (busy || active || disposed) return;
@@ -135,7 +146,7 @@ async function withMicrophone(fn) {
 $('authorize').addEventListener('click', () =>
   withMicrophone(async () => {
     if ($('device').value === choose) {
-      notice('已授权，请选择耳机麦克风，再保存或试录。', 'success');
+      notice('已授权，请选择麦克风', 'success');
       return;
     }
     const info = microphoneInfo(stream),
@@ -148,7 +159,7 @@ $('authorize').addEventListener('click', () =>
       autoGainControl: $('auto-gain').checked,
       token: lease,
     });
-    notice('已保存，下次录制使用这些设置。', 'success');
+    notice('已保存', 'success');
   }),
 );
 $('preview').addEventListener('click', () => {
@@ -179,12 +190,12 @@ $('preview').addEventListener('click', () => {
       analyser.getFloatTimeDomainData(samples);
       let sum = 0;
       for (const value of samples) sum += value * value;
-      $('preview-level').value = Math.max(
-        -100,
-        20 * Math.log10(Math.sqrt(sum / samples.length) || 1e-5),
-      );
-      $('preview-status').textContent =
-        Date.now() - started < 3000 ? '试录中 · 先安静 3 秒' : '试录中 · 请说一句话';
+      previewLevel(Math.max(-100, 20 * Math.log10(Math.sqrt(sum / samples.length) || 1e-5)));
+      const elapsed = Date.now() - started;
+      $('preview-time').textContent =
+        '00:' + String(Math.min(10, Math.floor(elapsed / 1000))).padStart(2, '0');
+      const hint = elapsed < 3000 ? '先安静 3 秒' : '请说一句话';
+      if ($('preview-status').textContent !== hint) $('preview-status').textContent = hint;
     };
     recorder = new MediaRecorder(input, { mimeType: mime });
     let failure = '';
@@ -234,15 +245,15 @@ $('preview').addEventListener('click', () => {
     previewUrl = URL.createObjectURL(blob);
     $('playback').src = previewUrl;
     $('playback').hidden = false;
-    $('preview-status').textContent = '试录完成';
+    $('preview-status').textContent = '';
   });
 });
 for (const id of ['device', 'auto-gain'])
   $(id).addEventListener('change', () => {
     clearPlayback();
     $('actual').hidden = $('processing').hidden = $('processing-details').hidden = true;
-    $('preview-status').textContent = '先安静 3 秒，再说一句话。';
-    notice('设置尚未保存，可先试录。', 'info');
+    $('preview-status').textContent = '';
+    notice('尚未保存', 'info');
     paint();
   });
 $('disable').addEventListener('click', async () => {
@@ -252,7 +263,7 @@ $('disable').addEventListener('click', async () => {
   try {
     await request('microphone', { on: false });
     clearPlayback();
-    notice('已关闭麦克风。', 'success');
+    notice('已关闭麦克风', 'success');
   } catch (error) {
     notice(error.message);
   } finally {

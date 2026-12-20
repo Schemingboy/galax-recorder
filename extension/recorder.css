@@ -1,137 +1,316 @@
+:root {
+  /* 独立页面沿用浏览器字号，避免继承弹窗的 14px 基准。 */
+  font-size: 100%;
+}
 .library {
   width: auto;
-  max-width: none;
+  font-variant-numeric: tabular-nums;
+  --gutter: 24px;
+  --page-title: 1.5rem;
+  --item-title: 1.0625rem;
+  --control-text: 0.9375rem;
+  --caption: 0.8125rem;
+  font-size: var(--control-text);
 }
-/* 录音库和设置页共用同一宽度，只在这里定义。 */
 .library main {
-  max-width: 720px;
+  max-width: 560px;
+  box-sizing: content-box;
   margin: 0 auto;
   padding: 40px 28px;
 }
 .library header {
-  margin-bottom: 32px;
+  gap: 12px;
+  margin: 0 2px 24px;
+}
+.library header > svg {
+  width: 30px;
+  height: 30px;
+  color: var(--accent);
 }
 .library h1 {
-  font-size: 24px;
+  font-size: var(--page-title);
+  line-height: 1.25;
   font-weight: 600;
 }
-.library h1 span {
-  font-size: 12px;
-  margin-top: 4px;
+.library h2 {
+  margin: 0;
+  font-size: var(--item-title);
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.utility {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.utility button {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  min-width: 72px;
+  padding: 6px 16px;
+  border: none;
+  background: var(--faint);
+  border-radius: 10px;
+  color: var(--ink);
+  font-size: var(--control-text);
+  transition: transform 0.14s ease-out;
+}
+.utility button:not(:disabled):hover {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+.utility button:enabled:active {
+  transform: scale(0.975);
+}
+.utility button:disabled {
+  color: var(--secondary);
+  opacity: 0.72;
 }
 .library header .utility {
   margin-left: auto;
-  min-width: 72px;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.library header button {
+  background: none;
+  padding-inline: 10px;
+  color: var(--secondary);
+  font-size: var(--control-text);
+}
+.utility svg {
+  width: 18px;
+  height: 18px;
 }
 .empty {
+  margin: 0;
   text-align: center;
   color: var(--secondary);
+  background: var(--face);
   padding: 64px 0;
+  border-radius: 16px;
+}
+#recordings {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
 }
 .recording {
-  border-top: 1px solid var(--line);
-  padding: 22px 0;
+  padding: 18px var(--gutter);
+  background: var(--face);
+  border-radius: 16px;
 }
-.recording-top {
+.recording-top,
+.section-head {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
+  justify-content: space-between;
   gap: 16px;
 }
 .recording h2 {
-  font-size: 15px;
-  font-weight: 600;
-  margin: 0;
-  overflow-wrap: anywhere;
-  flex: 1;
   min-width: 0;
+  flex: 1;
+}
+.recording .state,
+.section-head #status {
+  color: var(--warning);
+  font-size: var(--caption);
+  line-height: 1.6;
+  padding-top: 2px;
 }
 .recording .state {
   flex: none;
-  font-size: 12px;
-  color: var(--warning);
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+}
+.recording .state:before,
+.section-head #status:before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
 }
 .recording .state[data-complete='true'] {
   color: var(--ok);
 }
-.meta {
+.recording .state[data-recording] {
+  color: var(--accent);
+}
+.filename,
+.meta,
+.detail-note,
+.recording .issue,
+.recovery-help {
+  font-size: var(--caption);
   color: var(--secondary);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  margin: 6px 0 16px;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+.filename {
+  margin: 4px 0 0;
+}
+.meta {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 6px 18px;
+  gap: 4px 18px;
+  margin-top: 4px;
 }
-.recording .utility {
-  max-width: 300px;
+.meta .duration {
+  font-weight: 600;
+  color: var(--ink);
+  font-size: var(--control-text);
 }
-/* 只有一个按钮时按内容宽，不被拉满。 */
-.recording .utility:has(> button:only-child) button {
-  flex: 0 0 auto;
-  min-width: 96px;
-  padding-inline: 18px;
+.recording > .utility {
+  margin-top: 12px;
+}
+.recording .issue {
+  margin: 6px 0 0;
+  color: var(--warning);
 }
 .recording .issue.info {
   color: var(--secondary);
 }
-.utility button.danger:not(:disabled) {
-  color: var(--accent);
-  border-color: var(--accent);
-}
-.recording .issue {
-  color: var(--warning);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-  margin: 0 0 14px;
-}
 .cleanup {
-  margin-top: 14px;
   display: flex;
-  gap: 12px;
   align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   flex-wrap: wrap;
+  border-top: 1px solid var(--faint);
+  margin-top: 16px;
+  padding-top: 16px;
+  font-size: var(--caption);
 }
-.cleanup span {
-  font-size: 13px;
-  width: 100%;
+.cleanup .danger:not(:disabled) {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
-.cleanup .utility {
-  width: 180px;
+.cleanup .danger:not(:disabled):hover {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
-.recovery-help {
-  border: 0;
-  max-width: 520px;
-  color: var(--secondary);
-  font-size: 13px;
-}
-.recovery-help p {
-  margin: 0 0 12px;
-}
-.recovery-help summary {
-  display: list-item;
-  list-style: revert;
-}
-.recovery-help summary::-webkit-details-marker {
-  display: inline;
-}
-.recording .filename {
-  font-size: 12px;
-  color: var(--secondary);
-  overflow-wrap: anywhere;
+.recovery-help p,
+.detail-note {
   margin: 4px 0 0;
 }
-@media (max-width: 520px) {
+.library summary:not(.meta) {
+  display: inline-flex;
+  gap: 6px;
+  font-size: var(--caption);
+  min-height: 38px;
+}
+.file-info {
+  border: 0;
+}
+.library summary.meta {
+  display: flex;
+  justify-content: flex-start;
+  gap: 4px 16px;
+  min-height: 32px;
+}
+.library summary.meta span {
+  white-space: nowrap;
+}
+.library summary.meta span:last-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.library summary:not(.meta):after,
+.library summary.meta span:last-child:after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-bottom: 1.5px solid;
+  border-right: 1.5px solid;
+  transform: rotate(45deg);
+  margin: 0 3px 3px;
+}
+.library details[open] > summary:not(.meta):after,
+.library details[open] > summary.meta span:last-child:after {
+  transform: rotate(225deg);
+  margin-top: 6px;
+}
+.library summary:hover {
+  color: var(--ink);
+}
+.recovery-help,
+.library #processing-details {
+  border: 0;
+  margin-top: 4px;
+}
+.recovery-help .utility {
+  margin-top: 10px;
+}
+.library .notice {
+  font-size: var(--control-text);
+  line-height: 1.6;
+}
+@media (min-width: 660px) {
+  :root {
+    scrollbar-gutter: stable both-edges;
+  }
+}
+@media (max-width: 540px) {
+  .library {
+    --gutter: 16px;
+    --item-title: 1rem;
+    --control-text: 0.875rem;
+  }
   .library main {
-    padding: 24px 20px;
+    padding: 24px 14px;
+  }
+  .library header {
+    gap: 8px;
+    margin-bottom: 18px;
+  }
+  .library h1 {
+    --page-title: 1.25rem;
+  }
+  .library header > svg {
+    width: 25px;
+    height: 25px;
+  }
+  .library header button {
+    padding-inline: 7px;
+    min-width: 0;
+    font-size: var(--caption);
+    gap: 5px;
+  }
+  .recording {
+    padding-block: 16px;
   }
   .recording-top {
-    display: block;
+    gap: 10px;
   }
-  .recording .state {
-    display: block;
-    margin-top: 6px;
+
+  .library summary.meta {
+    column-gap: 12px;
   }
-  .recording .utility {
-    max-width: none;
+  .utility button {
+    min-width: 0;
+    padding-inline: 12px;
+    min-height: 40px;
+  }
+}
+@media (max-width: 355px) {
+  .library header button svg {
+    display: none;
+  }
+  .recording .utility button {
+    padding-inline: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .library *,
+  .library *:before {
+    transition: none;
   }
 }
