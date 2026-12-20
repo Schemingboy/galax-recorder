@@ -303,8 +303,19 @@ try {
   await size(390, 844);
   await snap('library-narrow');
 
-  await size(344, 650);
+  // 工具栏先在窄视口测量内容。直接给出最终宽度会掩盖弹窗被初始视口锁窄的问题。
+  await size(188, 650);
   await go('popup');
+  const popupWidth = await b.evaluate(`(() => {
+    const root = document.documentElement;
+    root.style.width = 'max-content';
+    const width = document.body.offsetWidth;
+    root.style.removeProperty('width');
+    return width;
+  })()`);
+  assert.equal(popupWidth, 344);
+  await size(popupWidth, 650);
+  checks.push({ case: 'popup-intrinsic-width', passed: true, popupWidth });
   // 空闲可录：右上角不显示状态；四个开关同一种排法；滚筒读后台设置。
   const now = (id) =>
     b.evaluate(`Number(document.querySelector('${id}').getAttribute('aria-valuenow'))`);
