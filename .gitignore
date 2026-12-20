@@ -64,6 +64,12 @@
 !/docs/FEATURES.md
 !/docs/VERIFY.md
 !/docs/MAINTAINING.md
+!/docs/screenshots/
+/docs/screenshots/*
+!/docs/screenshots/schedule.png
+!/docs/screenshots/recording.png
+!/docs/screenshots/library.png
+!/docs/screenshots/settings.png
 !/scripts/
 /scripts/*
 !/scripts/verify-structure.ps1

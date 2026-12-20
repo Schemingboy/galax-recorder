@@ -4,6 +4,23 @@
 
 适用于 Chrome、Edge 等 Chromium 内核浏览器（116 及以上），Windows / macOS 通用，零运行时依赖。
 
+<p align="center">
+  <img src="docs/screenshots/schedule.png" width="340" alt="浅色模式下，用时分滚轮预约 13:30 开始录制" />
+  <img src="docs/screenshots/recording.png" width="340" alt="深色模式下同时录制网页和麦克风，居中显示时长和两路音量" />
+</p>
+
+<details>
+<summary>查看录音库和麦克风设置</summary>
+
+<p align="center">
+  <img src="docs/screenshots/library.png" width="600" alt="录音库中的示例录音，可定位文件、重新保存或清理备份" />
+</p>
+<p align="center">
+  <img src="docs/screenshots/settings.png" width="600" alt="麦克风设置，可选择输入设备、自动调节音量和试录 10 秒" />
+</p>
+
+</details>
+
 ---
 
 ## 为什么做它
