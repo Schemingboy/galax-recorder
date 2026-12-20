@@ -237,7 +237,8 @@ dd {
   --faint: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 .popup {
-  max-width: 100vw;
+  /* 工具栏按内容测量弹窗，使用 vw 会把宽度锁在初始的窄视口。 */
+  max-width: 100%;
   user-select: none;
   font-variant-numeric: tabular-nums;
 }
