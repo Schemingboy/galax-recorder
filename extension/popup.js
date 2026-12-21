@@ -12,6 +12,7 @@ let snapshot = null,
   silenceTimer = 0,
   startAt = 0;
 const two = (n) => String(n).padStart(2, '0');
+const switches = new Map();
 // 今天的时间只写钟点；跨过午夜写「明天」，不让用户自己推算。
 function clock(time, now = Date.now()) {
   const d = new Date(time);
@@ -80,17 +81,70 @@ function tick(pitch) {
   hit.start();
 }
 
-const dials = ['schedule', 'silence'];
-function expand(id) {
+const dials = ['schedule', 'silence'].map((id) => ({
+  dial: $(id),
+  clip: $(id).parentElement,
+  fold: $(id + '-fold'),
+}));
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+// 弹窗高度随内容变化，不能用它自身的高度判断是否要给录制按钮腾地方。
+$('dials').classList.toggle('compact', screen.availHeight < 640);
+function finishFolds() {
+  for (const { clip } of dials) {
+    for (const motion of clip.getAnimations()) motion.finish();
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) finishFolds();
+});
+reducedMotion.addEventListener('change', () => {
+  if (reducedMotion.matches) finishFolds();
+});
+function expand(id, event) {
   for (const wheel of [minutes, hours, silence]) wheel.land();
-  for (const name of dials) {
-    $(name).hidden = name !== id;
-    $(name + '-fold').setAttribute('aria-expanded', String(name === id));
+  const animate = event?.detail > 0 && !reducedMotion.matches && !document.hidden;
+  // 反向时从眼前的高度接手。两行同帧同速，让下方的录制按钮保持稳定。
+  const heights = animate && dials.map(({ clip }) => clip.getBoundingClientRect().height);
+  for (const { dial, clip, fold } of dials) {
+    for (const motion of clip.getAnimations()) {
+      motion.onfinish = null;
+      motion.cancel();
+    }
+    const open = dial.id === id;
+    fold.setAttribute('aria-expanded', String(open));
+    if (!open && dial.contains(document.activeElement)) fold.focus({ preventScroll: true });
+    dial.inert = !open;
+    if (open || !animate) dial.hidden = !open;
+  }
+  if (!animate) {
+    // 仅结束本次翻转，保留下次移入时的箭头过渡。
+    for (const { fold } of dials) {
+      for (const motion of fold.getAnimations({ subtree: true })) {
+        if (motion.transitionProperty === 'transform') motion.finish();
+      }
+    }
+  } else {
+    const targets = dials.map(({ clip }) => clip.getBoundingClientRect().height);
+    dials.forEach(({ dial, clip }, i) => {
+      if (heights[i] === targets[i]) {
+        dial.hidden = dial.inert;
+        return;
+      }
+      const motion = clip.animate(
+        { height: [heights[i] + 'px', targets[i] + 'px'] },
+        { duration: 180, easing: 'ease-out' },
+      );
+      motion.onfinish = () => {
+        if (dial.inert) dial.hidden = true;
+      };
+    });
   }
   if (id) prepareSound();
 }
-for (const name of dials) {
-  $(name + '-fold').addEventListener('click', () => expand($(name).hidden ? name : null));
+for (const { dial, fold } of dials) {
+  fold.addEventListener('click', (event) =>
+    expand(fold.getAttribute('aria-expanded') === 'true' ? null : dial.id, event),
+  );
 }
 const hours = new Wheel($('schedule-hour'), {
   onTick: () => tick(0.93),
@@ -229,9 +283,12 @@ function paint() {
         ? '预约 ' + clock(startAt)
         : '录制';
   $('monitor').disabled = busy || !snapshot;
-  $('monitor').checked = state.active ? !!state.monitor : !!snapshot?.monitor;
+  $('monitor').checked =
+    switches.get('monitor')?.on ?? (state.active ? !!state.monitor : !!snapshot?.monitor);
   $('microphone').disabled = busy || !snapshot || state.active || state.starting;
-  $('microphone').checked = state.active ? !!state.microphone : !!snapshot?.microphone;
+  $('microphone').checked = state.active
+    ? !!state.microphone
+    : (switches.get('microphone')?.on ?? !!snapshot?.microphone);
   // 两个滚筒是开始前的选择；开始后收起，只留无声停止的进度。
   $('live').hidden = !state.active;
   if (state.active && !$('dials').hidden) expand(null);
@@ -300,8 +357,13 @@ function paint() {
 async function refresh() {
   if (loading) return;
   loading = true;
+  // 写入前发出的状态查询可能晚到，只有写入后发出的查询才能接管开关。
+  const saved = [...switches].filter(([, change]) => change.saved);
   try {
     snapshot = await request('status');
+    for (const [id, change] of saved) {
+      if (switches.get(id) === change) switches.delete(id);
+    }
     connectionError = '';
   } catch (error) {
     snapshot = null;
@@ -331,6 +393,9 @@ $('record').addEventListener('click', () =>
     if (snapshot?.state?.active) return request('stop');
     // 滚筒还在滑就先停到位，按下的是看到的那个时间。
     for (const wheel of [minutes, hours, silence]) wheel.land();
+    // 刚切换麦克风就按录制时，等设置确认再启动，避免按旧输入录音。
+    const changes = [...switches.values()].map((change) => change.done);
+    if (changes.length && !(await Promise.all(changes)).every(Boolean)) return;
     // 刚改的无声停止还没存下时先存，录制开始后就不能改了。
     if (pendingSilence !== null) {
       clearTimeout(silenceTimer);
@@ -342,9 +407,9 @@ $('record').addEventListener('click', () =>
     startAt = 0;
   }),
 );
-$('schedule-on').addEventListener('change', () => {
+$('schedule-on').addEventListener('click', (event) => {
   if ($('schedule-on').checked) {
-    expand('schedule');
+    expand('schedule', event);
     return chooseTime();
   }
   minutes.land();
@@ -352,29 +417,59 @@ $('schedule-on').addEventListener('change', () => {
   startAt = 0;
   paint();
 });
-$('silence-on').addEventListener('change', () => {
+$('silence-on').addEventListener('click', (event) => {
   silence.land();
-  if ($('silence-on').checked) expand('silence');
+  if ($('silence-on').checked) expand('silence', event);
   saveSilence($('silence-on').checked ? silence.value : 0);
 });
-$('monitor').addEventListener('change', () => {
-  const on = $('monitor').checked;
-  act(() => request('monitor', { on }));
-});
-$('microphone').addEventListener('change', () => {
-  const on = $('microphone').checked;
-  act(async () => {
+async function saveSwitch(id, change, previous) {
+  try {
+    if (previous) await previous.done;
+    if (switches.get(id) !== change) return false;
+    const { on } = change;
     if (
+      id === 'microphone' &&
       on &&
       (!snapshot?.microphoneConfigured ||
         (await navigator.permissions.query({ name: 'microphone' })).state !== 'granted')
     ) {
-      await request('open-microphone');
-      return;
+      if (switches.get(id) === change) {
+        change.on = false;
+        paint();
+        await request('open-microphone');
+      }
+      return false;
     }
-    await request('microphone', { on });
+    if (switches.get(id) !== change) return false;
+    await request(id, { on });
+    // 连点时下一次写入若失败，应回到最近一次已保存的值。
+    if (snapshot) {
+      snapshot[id] = on;
+      if (id === 'monitor' && snapshot.state.active) snapshot.state.monitor = on;
+    }
+    change.saved = true;
+    return true;
+  } catch (error) {
+    if (switches.get(id) === change) actionError = error.message;
+    return false;
+  } finally {
+    if (switches.get(id) === change && !change.saved) {
+      switches.delete(id);
+      paint();
+      refresh();
+    }
+  }
+}
+for (const id of ['monitor', 'microphone']) {
+  $(id).addEventListener('change', () => {
+    actionError = '';
+    const previous = switches.get(id);
+    const change = { on: $(id).checked, saved: false };
+    switches.set(id, change);
+    change.done = saveSwitch(id, change, previous);
+    if (!$('notice').hidden) paint();
   });
-});
+}
 $('microphone-settings').addEventListener('click', () => act(() => request('open-microphone')));
 $('file').addEventListener('click', () => act(() => request('open-library')));
 try {

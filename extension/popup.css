@@ -1,3 +1,10 @@
+@font-face {
+  font-family: Allo;
+  src: url('fonts/Allo.woff2') format('woff2');
+  font-weight: 350 650;
+  font-display: fallback;
+}
+
 :root {
   color-scheme: light dark;
   --paper: #f6f4ef;
@@ -9,8 +16,11 @@
   --accent-hover: #922a22;
   --ok: #36694e;
   --warning: #8a591b;
+  --feedback: 120ms ease;
   font:
-    14px/1.5 'Segoe UI',
+    14px/1.5 Allo,
+    'Noto Sans SC',
+    'PingFang SC',
     'Microsoft YaHei',
     system-ui,
     sans-serif;
@@ -21,6 +31,8 @@
   box-sizing: border-box;
 }
 body {
+  /* Chrome 扩展页会在 body 指定系统字体，必须显式继承根元素的字体栈。 */
+  font-family: inherit;
   width: 344px;
   margin: 0;
 }
@@ -61,7 +73,7 @@ header {
 h1 {
   margin: 0;
   font-size: 15px;
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: 0.02em;
 }
 /* 采集状态保留给读屏软件，其他状态显示文字。 */
@@ -110,15 +122,19 @@ h1 {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 9px;
+  gap: 8px;
   font-size: 15px;
   font-weight: 600;
 }
-.record:not(:disabled):hover {
-  background: var(--accent-hover);
+:is(.record, .footer button, .utility button):enabled {
+  transition:
+    background-color var(--feedback),
+    transform 140ms ease-out;
 }
-.record:not(:disabled):active {
-  transform: translateY(1px);
+@media (prefers-reduced-motion: no-preference) {
+  :is(.record, .footer button, .utility button):enabled:active:not(:focus-visible) {
+    transform: scale(0.975);
+  }
 }
 .record:disabled {
   background: var(--surface);
@@ -142,9 +158,6 @@ h1 {
   background: transparent;
   color: var(--ink);
   box-shadow: inset 0 0 0 1px var(--line);
-}
-.record[data-kind='cancel']:not(:disabled):hover {
-  background: var(--surface);
 }
 .record[data-kind='cancel'] .record-symbol {
   display: none;
@@ -267,6 +280,7 @@ dd {
 }
 .popup .state {
   flex: none;
+  gap: 4px;
 }
 .footer {
   display: flex;
@@ -300,8 +314,9 @@ dd {
   width: 20px;
   height: 20px;
 }
-.footer button:hover {
-  background: var(--faint);
+.footer svg,
+.fold svg {
+  transition: color var(--feedback);
 }
 #file-state {
   position: absolute;
@@ -336,12 +351,14 @@ dd {
   height: 48px;
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
   font-size: 15px;
 }
-label.row,
-.toggle {
+label:has(> input:enabled) {
   cursor: pointer;
+}
+label:has(> input:disabled) {
+  cursor: default;
 }
 .row input {
   appearance: none;
@@ -353,7 +370,7 @@ label.row,
   border-radius: 16px;
   flex: none;
   padding: 2px;
-  transition: background-color 150ms ease-out;
+  transition: background-color var(--feedback);
 }
 .row input:checked {
   background: var(--ok);
@@ -390,17 +407,17 @@ label.row,
 .fold {
   flex: 1;
   justify-content: flex-start;
-  gap: 11px;
+  gap: 12px;
   height: 40px;
   border-radius: 8px;
 }
 .value {
   margin-left: auto;
   color: var(--secondary);
+  font-weight: 500;
 }
 .row:has(input:checked) .value {
   color: var(--ok);
-  font-weight: 600;
 }
 .fold[aria-expanded='true'] .value {
   visibility: hidden;
@@ -410,7 +427,7 @@ label.row,
   height: 14px;
   transition:
     transform 160ms var(--ease),
-    color 150ms ease-out;
+    color var(--feedback);
 }
 .fold[aria-expanded='true'] svg:last-child {
   transform: rotate(180deg);
@@ -419,6 +436,18 @@ label.row,
   scale: 0.91;
 }
 @media (hover: hover) and (pointer: fine) {
+  .record:enabled:hover {
+    background: var(--accent-hover);
+  }
+  .record[data-kind='cancel']:enabled:hover {
+    background: var(--surface);
+  }
+  .footer button:enabled:hover {
+    background: var(--faint);
+  }
+  .footer button:enabled:hover svg {
+    color: var(--ink);
+  }
   label:hover input:enabled {
     background: color-mix(in srgb, var(--off) 80%, var(--ink));
   }
@@ -428,12 +457,22 @@ label.row,
   .fold:enabled:hover svg {
     color: var(--ok);
   }
-  .fold:enabled:hover svg:last-child {
-    transform: translateY(1.5px);
+  @media (prefers-reduced-motion: no-preference) {
+    .fold:enabled:hover svg:last-child {
+      transform: translateY(1.5px);
+    }
+    .fold:enabled[aria-expanded='true']:hover svg:last-child {
+      transform: translateY(-1.5px) rotate(180deg);
+    }
   }
-  .fold:enabled[aria-expanded='true']:hover svg:last-child {
-    transform: translateY(-1.5px) rotate(180deg);
-  }
+}
+.dial-clip {
+  display: flow-root;
+  overflow: clip;
+  margin-inline: -3px;
+}
+.dial-clip:has(.dial[inert]) {
+  height: 0;
 }
 .dial {
   position: relative;
@@ -442,7 +481,12 @@ label.row,
   justify-content: center;
   isolation: isolate;
   height: 194px;
-  margin: 0 -3px 3px;
+}
+#schedule {
+  margin-bottom: 3px;
+}
+.compact .dial {
+  height: 155px;
 }
 .band {
   position: absolute;
@@ -470,6 +514,9 @@ label.row,
 }
 .wheel[data-dragging] {
   cursor: grabbing;
+}
+.wheel[aria-disabled='true'] {
+  cursor: default;
 }
 .wheel:focus-visible {
   outline: none;
@@ -546,7 +593,7 @@ body[data-waiting='true'] .elapsed {
   background: var(--face);
   border-radius: 16px;
   margin-bottom: 12px;
-  padding: 20px 16px 16px;
+  padding: 20px 16px 20px;
 }
 [data-running] .readout {
   justify-content: center;
@@ -569,7 +616,7 @@ body[data-waiting='true'] .elapsed {
   --channel-color: var(--ok);
   display: flex;
   flex-direction: column-reverse;
-  gap: 12px;
+  gap: 8px;
   min-width: 0;
 }
 .channel:last-child {
@@ -637,7 +684,7 @@ body[data-waiting='true'] .elapsed {
 #quiet-time {
   margin-left: auto;
   font-size: 16px;
-  font-weight: 550;
+  font-weight: 500;
 }
 #silence-status[data-counting] #quiet-time {
   color: var(--warning);
@@ -672,8 +719,8 @@ body[data-waiting='true'] .elapsed {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .popup *,
-  .popup *:before {
+  .row input:before,
+  .fold svg:last-child {
     transition: none;
   }
 }

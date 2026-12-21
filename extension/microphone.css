@@ -1,12 +1,12 @@
 .settings-section {
   background: var(--face);
-  padding: 22px var(--gutter) 20px;
+  padding: 20px var(--gutter);
   border-radius: 16px;
 }
 .section-head h2 {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   flex: none;
 }
 .section-head svg {
@@ -22,7 +22,7 @@
   min-width: 0;
 }
 .section-head #status:before {
-  margin: 0 7px 2px 0;
+  margin: 0 4px 2px 0;
 }
 .section-head #status[data-enabled='true'] {
   color: var(--ok);
@@ -36,8 +36,11 @@
   padding: 0;
 }
 .field {
-  padding: 14px 0;
+  padding: 12px 0;
   border-top: 1px solid var(--faint);
+}
+.preview {
+  padding-top: 16px;
 }
 .device-field {
   position: relative;
@@ -65,6 +68,9 @@
   border-bottom: 1.5px solid var(--secondary);
   transform: translateY(-2px) rotate(45deg);
   pointer-events: none;
+  transition:
+    border-right-color var(--feedback),
+    border-bottom-color var(--feedback);
 }
 select {
   appearance: none;
@@ -90,12 +96,20 @@ select:disabled {
   color: var(--secondary);
   cursor: default;
 }
+select:enabled {
+  transition: background-color var(--feedback);
+}
 .preview-row {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 8px;
   --sampling-interval: 150ms;
   --channel-color: var(--accent);
+}
+@media (min-width: 541px) {
+  .preview-row > .utility {
+    margin-inline-end: 8px;
+  }
 }
 .preview-row .bars {
   flex: 1;
@@ -148,7 +162,7 @@ select:disabled {
   margin: 0;
 }
 .settings-actions {
-  margin-top: 16px;
+  margin-top: 20px;
   gap: 12px;
 }
 .settings-actions button {
@@ -165,8 +179,17 @@ select:disabled {
   background: var(--ok);
   color: var(--paper);
 }
-.settings-actions .primary-action:enabled:hover {
-  background: color-mix(in srgb, var(--ok) 86%, var(--ink));
+@media (hover: hover) and (pointer: fine) {
+  select:enabled:hover {
+    background: color-mix(in srgb, var(--ink) 10%, transparent);
+  }
+  .device-field:has(select:enabled:hover)::after {
+    border-right-color: var(--ink);
+    border-bottom-color: var(--ink);
+  }
+  .settings-actions .primary-action:enabled:hover {
+    background: color-mix(in srgb, var(--ok) 86%, var(--ink));
+  }
 }
 .settings-actions + .notice {
   margin: 14px 4px;
@@ -179,13 +202,11 @@ select:disabled {
   .section-head {
     gap: 10px;
   }
-  .preview-row {
-    gap: 8px;
-  }
   .preview-row .bars {
     gap: 2px;
   }
   .settings-actions {
+    margin-top: 16px;
     gap: 8px;
   }
   .settings-actions button {

@@ -19,11 +19,21 @@ async function go(page) {
   await b.call('Page.navigate', { url: env.origin + '/' + page + '.html' });
   await until(`document.readyState==='complete'`);
   await wait(200);
+  // 模拟扩展页自带的 body 字体，防止普通 HTTP 页面漏掉继承问题。
+  const family = await b.evaluate(`(() => {
+    const style = document.createElement('style');
+    style.textContent = 'body { font-family: "Segoe UI", sans-serif; }';
+    document.head.prepend(style);
+    return getComputedStyle(document.body).fontFamily;
+  })()`);
+  assert.match(family, /^Allo,/);
 }
-async function size(width, height = 760) {
+async function size(width, height = 760, screenHeight = 900) {
   await b.call('Emulation.setDeviceMetricsOverride', {
     width,
     height,
+    screenWidth: 1440,
+    screenHeight,
     deviceScaleFactor: 1,
     mobile: false,
   });
@@ -39,6 +49,16 @@ async function checkType(control, caption, sizes) {
     ),
     sizes,
   );
+}
+async function hover(selector) {
+  const point = await b.evaluate(`(() => {
+    const r = document.querySelector('${selector}').getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  })()`);
+  await b.call('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
+}
+async function leave() {
+  await b.call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
 }
 async function key(key, code) {
   await b.call('Input.dispatchKeyEvent', {
@@ -66,6 +86,7 @@ window.chrome={tabs:{query:async()=>[{id:4,url:sessionStorage.tabUrl||'https://g
  if(m.type==='export')return await new Promise(r=>{window.finishExport=()=>{window.finishExport=null;r({ok:false,error:'保存已取消，备份还在'})}});
  if(m.type==='clean')items=items.filter(x=>x.id!==m.sessionId);
  if(m.type==='silence-setting')snapshot.silenceStopMinutes=m.minutes;
+ if(m.type==='monitor'){snapshot.monitor=m.on;if(snapshot.state.active)snapshot.state.monitor=m.on;}
  if(m.type==='microphone'){snapshot.microphone=m.on;if(m.on){snapshot.microphoneConfigured=true;snapshot.microphoneDeviceId=m.deviceId;snapshot.microphoneDeviceLabel=m.deviceLabel;}}
  if(m.type==='microphone-preview-start')return{ok:true,data:'preview-token'};
  return{ok:true,data:true};}}};`;
@@ -92,6 +113,16 @@ try {
     [true, '自动调节音量', '试录 10 秒'],
   );
   assert.equal(await b.evaluate(`document.querySelectorAll('#silence-options').length`), 0);
+  const deviceColors = `[getComputedStyle(document.querySelector('#device')).backgroundColor,
+    getComputedStyle(document.querySelector('.device-field'), '::after').borderRightColor]`;
+  const idleColors = await b.evaluate(deviceColors);
+  await hover('#device');
+  await until(`!document.querySelector('.device-field').getAnimations({subtree:true}).length`);
+  const hoveredColors = await b.evaluate(deviceColors);
+  assert.ok(hoveredColors.every((color, i) => color !== idleColors[i]));
+  await leave();
+  await until(`JSON.stringify(${deviceColors}) === '${JSON.stringify(idleColors)}'`);
+  checks.push({ case: 'device-hover-surface-and-arrow-return', passed: true });
   checks.push({ case: 'settings-microphone-rows-status-in-heading', passed: true });
   assert.equal(
     await b.evaluate("document.querySelector('#auto-gain').getAttribute('role')"),
@@ -99,6 +130,10 @@ try {
   );
   await b.evaluate("document.querySelector('#preview').click()");
   await until("document.querySelector('#preview').hasAttribute('data-live')");
+  assert.equal(
+    await b.evaluate("getComputedStyle(document.querySelector('.gain-option')).cursor"),
+    'default',
+  );
   await until("document.querySelector('[data-meter=preview-level]').dataset.valid==='true'");
   await until("document.querySelector('#preview-level').value>-60 && contexts[0].currentTime>0.9");
   await snap('microphone-live');
@@ -183,6 +218,22 @@ try {
   // 录音库与设置页同宽。
   await checkType('.recording button', '.date', [24, 17, 15, 13]);
   await snap('library-ready');
+  // 字体替换后，窄屏的常见时长和文件大小仍应同排，不限制长标题自然换行。
+  await size(320);
+  const compact = await b.evaluate(`(async () => {
+    const item = document.querySelector('.recording');
+    const copy = item.cloneNode(true);
+    item.after(copy);
+    copy.querySelector('h2').textContent = 'Design Review · 周五读书会';
+    copy.querySelector('.duration').nextElementSibling.textContent = '17.4 MB';
+    await document.fonts.ready;
+    const height = selector => copy.querySelector(selector).getBoundingClientRect().height;
+    const heights = [height('h2'), height('summary.meta')];
+    copy.remove();
+    return heights;
+  })()`);
+  assert.deepEqual(compact, [24, 32]);
+  await size(900);
   assert.equal(await b.evaluate("document.querySelector('.file-info').open"), false);
   await b.evaluate(
     "document.querySelector('.file-info summary').click();document.querySelector('#refresh').click()",
@@ -336,6 +387,149 @@ try {
   assert.equal((await now('#schedule-minute')) % 30, 0);
   assert.equal(await b.evaluate(`document.querySelector('#record-label').textContent`), '录制');
   await snap('popup-idle');
+  // 固定后台回执顺序，覆盖短暂的整屏禁用、旧轮询回写和连点。
+  await b.evaluate(`(() => {
+    const send = chrome.runtime.sendMessage;
+    window.replies = {};
+    window.toggle = id => document.getElementById(id).click();
+    chrome.runtime.sendMessage = async m => {
+      if (['monitor','microphone'].includes(m.type)) {
+        const ok = await new Promise(resolve => replies[m.type] = resolve);
+        delete replies[m.type];
+        if (!ok) return {ok:false,error:'设置保存失败'};
+      }
+      const result = structuredClone(await send(m));
+      if (m.type === 'status' && window.holdStatus) {
+        window.holdStatus = false;
+        await new Promise(resolve => window.releaseStatus = resolve);
+      }
+      return result;
+    };
+    window.holdStatus = true;
+  })()`);
+  await until('!!window.releaseStatus');
+  await b.evaluate("toggle('monitor');toggle('microphone')");
+  await until('!!replies.monitor && !!replies.microphone');
+  const stableSwitches = `!document.querySelector('.transport :disabled') &&
+    document.querySelector('#monitor').checked && !document.querySelector('#microphone').checked`;
+  assert.equal(await b.evaluate(stableSwitches), true);
+  await b.evaluate('replies.monitor(true);replies.microphone(true)');
+  await until('snapshot.monitor && !snapshot.microphone');
+  await b.evaluate('releaseStatus()');
+  await wait(50);
+  assert.equal(await b.evaluate(stableSwitches), true);
+  await b.evaluate("toggle('monitor')");
+  await until('!!replies.monitor');
+  await b.evaluate("toggle('monitor');toggle('monitor')");
+  await b.evaluate('replies.monitor(true)');
+  await until('!snapshot.monitor && !!replies.monitor');
+  await b.evaluate('replies.monitor(true)');
+  await until('!replies.monitor');
+  assert.equal(await b.evaluate("document.querySelector('#monitor').checked"), false);
+  await b.evaluate("toggle('microphone');toggle('record')");
+  await until('!!replies.microphone');
+  assert.equal(await b.evaluate("calls.some(m => m.type==='start')"), false);
+  await b.evaluate('replies.microphone(false)');
+  await until("document.querySelector('#notice').textContent==='设置保存失败'");
+  await until("!document.querySelector('#record').disabled");
+  assert.equal(
+    await b.evaluate(
+      "calls.some(m => m.type==='start') || document.querySelector('#microphone').checked",
+    ),
+    false,
+  );
+  await b.evaluate("permission='denied';toggle('microphone')");
+  await until("calls.some(m => m.type==='open-microphone')");
+  assert.equal(await b.evaluate("document.querySelector('#microphone').checked"), false);
+  await go('popup');
+  checks.push({ case: 'popup-switches-no-flicker-ordered-writes-failed-start', passed: true });
+  // 通过真实点击区分鼠标与键盘。定格在同一帧，避免用机器快慢判断曲线。
+  async function clickDial(id) {
+    const point = await b.evaluate(`(() => {
+      const rect = document.getElementById('${id}').getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    })()`);
+    for (const type of ['mousePressed', 'mouseReleased'])
+      await b.call('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });
+  }
+  await b.evaluate(`window.foldMotions = () => [...document.querySelectorAll('.dial-clip')].flatMap(n => n.getAnimations());
+    window.recordY = () => document.getElementById('record').getBoundingClientRect().top;
+    window.hold = () => foldMotions().forEach(a => a.pause());
+    document.addEventListener('click', hold)`);
+  await clickDial('schedule-fold');
+  const early = await b.evaluate(`(() => {
+    const [a] = foldMotions();
+    a.currentTime = 50;
+    return [a.effect.getTiming().duration, a.effect.getTiming().easing, recordY()];
+  })()`);
+  assert.deepEqual(early.slice(0, 2), [180, 'ease-out']);
+  assert.ok(Math.abs(early[2] - 362.9) < 0.2, JSON.stringify(early));
+  await clickDial('schedule-fold');
+  assert.ok(Math.abs((await b.evaluate('recordY()')) - early[2]) < 0.1);
+  assert.equal(await b.evaluate("document.getElementById('schedule').inert"), true);
+  await clickDial('schedule-fold');
+  await b.evaluate('foldMotions().forEach(a => a.finish())');
+  await until('recordY() === 478');
+  await clickDial('silence-fold');
+  const span = await b.evaluate(`(() => {
+    const motions = foldMotions(), y = [];
+    for (let t = 0; t < 180; t++) {
+      motions.forEach(a => a.currentTime = t);
+      y.push(recordY());
+    }
+    document.removeEventListener('click', hold);
+    motions.forEach(a => a.finish());
+    return [motions.length, Math.min(...y), Math.max(...y)];
+  })()`);
+  assert.ok(span[0] === 2 && span[1] >= 474.9 && span[2] <= 478.1, JSON.stringify(span));
+  await until("document.getElementById('schedule').hidden && recordY() === 475");
+  await key('Enter', 13);
+  assert.equal(await b.evaluate('recordY() === 281 && !foldMotions().length'), true);
+  // 键盘即时展开不能把下次鼠标移入的过渡也关掉。
+  const arrow = "document.querySelector('#schedule-fold svg:last-child')";
+  await hover('#schedule-fold');
+  assert.equal(await b.evaluate(`getComputedStyle(${arrow}).transitionDuration`), '0.16s, 0.12s');
+  await until(`getComputedStyle(${arrow}).transform.endsWith(', 1.5)')`);
+  await leave();
+  await until(`getComputedStyle(${arrow}).transform === 'none'`);
+  await b.call('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+  });
+  await hover('#schedule-fold');
+  assert.equal(await b.evaluate(`getComputedStyle(${arrow}).transform`), 'none');
+  await clickDial('schedule-fold');
+  assert.equal(await b.evaluate('recordY() === 478 && !foldMotions().length'), true);
+  await leave();
+  await b.call('Emulation.setTouchEmulationEnabled', { enabled: true });
+  const recordColor = "getComputedStyle(document.querySelector('#record')).backgroundColor";
+  // 切换系统偏好也会改变主题色，先等它稳定再比较触屏悬停。
+  const recordSettled = "!document.querySelector('#record').getAnimations().length";
+  await until(recordSettled);
+  const touchColor = await b.evaluate(recordColor);
+  await hover('#record');
+  await until("document.querySelector('#record').matches(':hover')");
+  assert.equal(await b.evaluate("matchMedia('(hover: hover) and (pointer: fine)').matches"), false);
+  await until(recordSettled);
+  assert.equal(await b.evaluate(recordColor), touchColor);
+  await leave();
+  await b.call('Emulation.setTouchEmulationEnabled', { enabled: false });
+  checks.push({ case: 'hover-after-keyboard-reduced-and-touch', passed: true });
+  await size(344, 511, 600);
+  await go('popup');
+  await clickDial('schedule-on');
+  await until("document.getElementById('schedule-on').checked");
+  assert.equal(await b.evaluate('document.body.offsetHeight'), 505);
+  await b.call('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-color-scheme', value: 'light' }],
+  });
+  await size(popupWidth, 650);
+  await go('popup');
+  checks.push({
+    case: 'dial-motion-reverse-switch-keyboard-reduced-short-screen',
+    passed: true,
+    early,
+    span,
+  });
   // 无声停止：六档首尾相接，30 再往下是 5；滚轮往回拨又是 30；只存停下来的那一档。
   await b.evaluate(
     `document.querySelector('#silence-fold').click();document.querySelector('#silence-minutes').focus()`,
@@ -469,6 +663,25 @@ try {
     return {top:timer.top,bottom:timer.bottom,center:middle(timer),gap:inputs.top-timer.bottom,headerGap:timer.top-header.bottom,offset:Math.abs(middle(inputs)-middle(timer)),width:timer.width,available:inputs.width};
   })()`);
   const dual = await measureRecording();
+  const timerWidths = await b.evaluate(`(async () => {
+    const timer = document.querySelector('#elapsed');
+    const face = await document.fonts.load('350 44px Allo', '0123456789:');
+    if (!face.length || face[0].status !== 'loaded') throw Error('Allo 未加载');
+    const saved = timer.textContent;
+    const widths = ['11:11:11', '00:00:00', '88:88:88'].map(text => {
+      timer.textContent = text;
+      return timer.getBoundingClientRect().width;
+    });
+    timer.textContent = saved;
+    return widths;
+  })()`);
+  assert.equal(new Set(timerWidths).size, 1);
+  checks.push({
+    case: 'allo-tabular-timer-and-compact-library',
+    passed: true,
+    timerWidths,
+    compact,
+  });
   assert.ok(
     dual.offset < 1 && dual.headerGap >= 16 && dual.gap >= 12 && dual.width <= dual.available,
     JSON.stringify(dual),
@@ -601,6 +814,10 @@ return Math.abs(centered(document.querySelector('[data-meter=level]'))-panel)<1&
   await b.evaluate(`sessionStorage.tabUrl='chrome://version'`);
   await go('popup');
   await until(`document.querySelector('#status').textContent==='不支持此页'`);
+  assert.equal(
+    await b.evaluate("getComputedStyle(document.querySelector('#dials .toggle')).cursor"),
+    'default',
+  );
   assert.equal(await b.evaluate(`document.querySelector('#record').disabled`), true);
   assert.equal(
     await b.evaluate(`document.querySelector('#schedule-hour').getAttribute('aria-disabled')`),
