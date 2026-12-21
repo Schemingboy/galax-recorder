@@ -51,6 +51,10 @@
 !/extension/sites.js
 !/extension/silence.js
 !/extension/wheel.js
+!/extension/fonts/
+/extension/fonts/*
+!/extension/fonts/Allo.woff2
+!/extension/fonts/OFL.txt
 !/extension/icons/
 /extension/icons/*
 !/extension/icons/source.svg

@@ -58,13 +58,6 @@
   border-radius: 10px;
   color: var(--ink);
   font-size: var(--control-text);
-  transition: transform 0.14s ease-out;
-}
-.utility button:not(:disabled):hover {
-  background: color-mix(in srgb, var(--ink) 10%, transparent);
-}
-.utility button:enabled:active {
-  transform: scale(0.975);
 }
 .utility button:disabled {
   color: var(--secondary);
@@ -95,11 +88,11 @@
 }
 #recordings {
   display: grid;
-  gap: 12px;
+  gap: 16px;
   grid-template-columns: minmax(0, 1fr);
 }
 .recording {
-  padding: 18px var(--gutter);
+  padding: 16px var(--gutter);
   background: var(--face);
   border-radius: 16px;
 }
@@ -123,6 +116,7 @@
 }
 .recording .state {
   flex: none;
+  gap: 4px;
   white-space: nowrap;
   display: flex;
   align-items: center;
@@ -160,7 +154,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px 18px;
+  gap: 4px 12px;
   margin-top: 4px;
 }
 .meta .duration {
@@ -171,8 +165,11 @@
 .recording > .utility {
   margin-top: 12px;
 }
+.file-info ~ .utility {
+  margin-top: 16px;
+}
 .recording .issue {
-  margin: 6px 0 0;
+  margin: 4px 0 0;
   color: var(--warning);
 }
 .recording .issue.info {
@@ -193,9 +190,6 @@
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
-.cleanup .danger:not(:disabled):hover {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-}
 .recovery-help p,
 .detail-note {
   margin: 4px 0 0;
@@ -212,7 +206,7 @@
 .library summary.meta {
   display: flex;
   justify-content: flex-start;
-  gap: 4px 16px;
+  margin-top: 0;
   min-height: 32px;
 }
 .library summary.meta span {
@@ -238,16 +232,34 @@
   transform: rotate(225deg);
   margin-top: 6px;
 }
-.library summary:hover {
-  color: var(--ink);
+.library summary,
+.library summary .duration {
+  transition: color var(--feedback);
+}
+@media (hover: hover) and (pointer: fine) {
+  .utility button:enabled:hover {
+    background: color-mix(in srgb, var(--ink) 10%, transparent);
+  }
+  .cleanup .danger:enabled:hover {
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+  .library summary:hover {
+    color: var(--ink);
+  }
+  .library summary:hover .duration {
+    color: var(--ok);
+  }
 }
 .recovery-help,
 .library #processing-details {
   border: 0;
   margin-top: 4px;
 }
+.file-info ~ .recovery-help {
+  margin-top: 8px;
+}
 .recovery-help .utility {
-  margin-top: 10px;
+  margin-top: 8px;
 }
 .library .notice {
   font-size: var(--control-text);
@@ -284,16 +296,13 @@
     font-size: var(--caption);
     gap: 5px;
   }
-  .recording {
-    padding-block: 16px;
+  #recordings {
+    gap: 12px;
   }
   .recording-top {
     gap: 10px;
   }
 
-  .library summary.meta {
-    column-gap: 12px;
-  }
   .utility button {
     min-width: 0;
     padding-inline: 12px;
@@ -301,6 +310,12 @@
   }
 }
 @media (max-width: 355px) {
+  .recording {
+    padding-inline: 12px;
+  }
+  .meta {
+    column-gap: 8px;
+  }
   .library header button svg {
     display: none;
   }

@@ -85,7 +85,13 @@ export async function lab() {
   const root = fileURLToPath(new URL('../extension/', import.meta.url));
   const server = http.createServer(async (req, res) => {
     try {
-      const name = path.basename(new URL(req.url, 'http://localhost').pathname);
+      const pathname = new URL(req.url, 'http://localhost').pathname;
+      if (pathname === '/fonts/Allo.woff2') {
+        res.setHeader('Content-Type', 'font/woff2');
+        res.end(await fs.readFile(path.join(root, 'fonts/Allo.woff2')));
+        return;
+      }
+      const name = path.basename(pathname);
       if (!/^[\w.-]+\.(js|css|html)$/.test(name)) {
         res.writeHead(404).end();
         return;
