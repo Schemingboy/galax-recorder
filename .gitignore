@@ -66,7 +66,6 @@
 /docs/*
 !/docs/ARCHITECTURE.md
 !/docs/FEATURES.md
-!/docs/VERIFY.md
 !/docs/PRIVACY.md
 !/docs/MAINTAINING.md
 !/docs/screenshots/
@@ -79,3 +78,10 @@
 /scripts/*
 !/scripts/verify-structure.ps1
 !/scripts/package-extension.py
+
+# Local-only private notes, backups, verification diaries, and agent overrides
+.local/
+CLAUDE.local.md
+AGENTS.local.md
+*.local.md
+docs/VERIFY.md

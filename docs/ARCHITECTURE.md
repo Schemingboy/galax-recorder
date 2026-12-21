@@ -72,4 +72,4 @@ v2.5 起 `sites.js` 的 `isCapturableUrl` 放行 `http`/`https`/`file` 普通网
 - Downloads 的终态与 exists 缓存：<https://developer.chrome.com/docs/extensions/reference/api/downloads>
 - IndexedDB 事务与 durability：<https://w3c.github.io/IndexedDB/>
 
-查证日期 2026-12-02。官方能力不自动证明星愿兼容；测试层次和证据见 `VERIFY.md`。
+查证日期 2026-12-02。官方能力不自动证明所有 Chromium 衍生浏览器兼容；公共测试与维护说明见 [开发与维护](MAINTAINING.md)。

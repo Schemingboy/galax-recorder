@@ -102,7 +102,7 @@ npm run format:check
 ```
 
 更多文档：
-- [架构说明](docs/ARCHITECTURE.md) · [功能清单](docs/FEATURES.md) · [开发与维护](docs/MAINTAINING.md) · [验证记录](docs/VERIFY.md) · [更新记录](CHANGELOG.md)
+- [架构说明](docs/ARCHITECTURE.md) · [功能清单](docs/FEATURES.md) · [开发与维护](docs/MAINTAINING.md) · [更新记录](CHANGELOG.md)
 
 `main` 分支可能领先于最新打包版本，普通用户请以 [Releases](https://github.com/Schemingboy/galax-recorder/releases) 为准。  
 采用 [MIT 许可证](LICENSE)。
