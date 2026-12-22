@@ -1,6 +1,6 @@
 # 拾音隐私政策
 
-生效日期 2026 年 12 月 20 日
+生效日期 2026 年 12 月 23 日
 
 拾音是一款本地网页录音扩展。音频、录音记录和设置在你的设备上处理。拾音没有账号系统，不向开发者或第三方上传这些数据，不出售数据，不用数据做广告、分析或训练模型。
 
@@ -21,6 +21,6 @@
 
 ## 使用范围与联系
 
-拾音对用户数据的使用遵守 [Chrome 应用商店用户数据政策](https://developer.chrome.com/docs/webstore/program-policies/user-data)，包括有限使用要求。请在录制前取得必要的许可。
+拾音对用户数据的使用遵守 [Chrome 应用商店用户数据政策](https://developer.chrome.com/docs/webstore/program-policies/user-data)（包括有限使用要求）和 [Microsoft Edge 加载项开发者政策](https://learn.microsoft.com/legal/microsoft-edge/extensions/developer-policies)。请在录制前取得必要的许可。
 
 有疑问可通过 [项目反馈页](https://github.com/Schemingboy/galax-recorder/issues) 联系维护者。反馈内容公开可见，请勿附上录音、私人链接、设备标识或其他隐私信息。
