@@ -6,6 +6,7 @@ import {
   acquireWithTimeout,
 } from './microphone.js';
 import { SilenceGuard, normalizeSilenceMinutes } from './silence.js';
+import { LightTrace } from './light.js';
 const CHUNK_MS = 5000;
 // 磁盘写不进去时分片留在内存里等恢复；约 1 MB/分钟，这个上限够等 4 小时。
 const MAX_QUEUED_BYTES = 256 * 1024 * 1024;
@@ -119,6 +120,19 @@ export class RecordingEngine {
       gapCount: s.gaps,
       sourceEnded: s.stream.getTracks().every((t) => t.readyState === 'ended'),
     };
+  }
+  // 月光只是画面，算不出来也不能影响写入。
+  packLight(session) {
+    try {
+      return session.light.pack();
+    } catch {
+      return undefined;
+    }
+  }
+  // 面板画月光用的响度，只给它还没拿到的部分。
+  light(from) {
+    const s = this.current;
+    return s ? { id: s.meta.id, ...s.light.since(from) } : { id: null, from: 0, levels: [] };
   }
   // 有将来的开始时间就先接上网页、等到点再写入；否则立即开始。
   // 浏览器只在用户点击时给出采集授权，到点后不能再去取，所以必须现在接上。
@@ -394,6 +408,7 @@ export class RecordingEngine {
         note,
         failed: false,
         silence: new SilenceGuard(silenceStopMinutes),
+        light: new LightTrace(),
       };
       this.current = session;
       session.stopped = new Promise((resolve) => {
@@ -558,7 +573,15 @@ export class RecordingEngine {
             return saved;
           }
         }
-        const meta = await this.write(session.meta.id, seq, data, capturedAt, timecode, restarted);
+        const meta = await this.write(
+          session.meta.id,
+          seq,
+          data,
+          capturedAt,
+          timecode,
+          restarted,
+          this.packLight(session),
+        );
         session.writeFailed = false;
         return meta;
       } catch (error) {
@@ -599,6 +622,10 @@ export class RecordingEngine {
       const samples = new Float32Array(2048);
       session.meter = setInterval(() => {
         if (session.phase !== 'recording') return;
+        // 只供画面使用，出错也不能碰到录音。用上一次读数，晚 250 毫秒不影响每 4 秒一格的光。
+        try {
+          session.light.observe(session.levelDb, performance.now());
+        } catch {}
         if (session.context.state !== 'running') {
           session.levelDb = session.roomLevelDb = session.microphoneLevelDb = null;
           session.silence.reset();
@@ -790,6 +817,7 @@ export class RecordingEngine {
         endedAt: Date.now(),
         issue: [session.note, resumed, session.issue].filter(Boolean).join('；'),
         gapCount: session.gaps,
+        light: this.packLight(session),
         stopReason: session.reason || 'user',
       };
       if (!session.meta.bytes) {

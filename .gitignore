@@ -17,6 +17,7 @@
 !/tests/
 /tests/*
 !/tests/silence.test.mjs
+!/tests/light.test.mjs
 !/tests/engine.test.mjs
 !/tests/background.test.mjs
 !/tests/assets.test.mjs
@@ -39,6 +40,10 @@
 !/extension/popup.html
 !/extension/popup.css
 !/extension/popup.js
+!/extension/light.js
+!/extension/moon.js
+!/extension/moon-worker.js
+!/extension/play-worker.js
 !/extension/recorder.html
 !/extension/recorder.css
 !/extension/recorder.js

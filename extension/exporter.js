@@ -3,7 +3,7 @@ import { finalizeFragmented } from './mp4.js';
 import { blockDigests } from './verify-file.js';
 const urls = new Map();
 const EXPORT_NAMES = (id) => ['export-' + id + '.m4a', 'export-' + id + '.webm'];
-const fragmentedMp4 = (session) => /^audio\/mp4/.test(session.mime || '');
+export const fragmentedMp4 = (session) => /^audio\/mp4/.test(session.mime || '');
 const operations = new Map();
 const validId = (id) => typeof id === 'string' && /^[a-f0-9-]{36}$/.test(id);
 export function exportingIds() {
@@ -22,12 +22,9 @@ export async function exportRecording(id, token) {
   operations.set(id, { promise, owner });
   return promise;
 }
-async function build(id, owner) {
-  const session = await getSession(id);
-  if (!session || ACTIVE_STATES.has(session.state)) throw new Error('录音尚未完成');
-  if (!session.bytes || !session.nextSeq) throw new Error('没有可保存的音频');
-  const finalize = fragmentedMp4(session);
-  const chunks = await getChunks(id, session.nextSeq);
+// 把一场的分片按顺序接起来；缺片、少字节都直接报错。录音库里播放也用它。
+export async function recordedBlob(session) {
+  const chunks = await getChunks(session.id, session.nextSeq);
   const blobs = [];
   for (let seq = 0; seq < session.nextSeq; seq++) {
     const chunk = chunks[seq];
@@ -37,13 +34,20 @@ async function build(id, owner) {
   }
   const recorded = new Blob(blobs, { type: (session.mime || '').split(';')[0] });
   if (recorded.size !== session.bytes) throw new Error('分片字节总数与记录不一致');
+  return recorded;
+}
+async function build(id, owner) {
+  const session = await getSession(id);
+  if (!session || ACTIVE_STATES.has(session.state)) throw new Error('录音尚未完成');
+  if (!session.bytes || !session.nextSeq) throw new Error('没有可保存的音频');
+  const recorded = await recordedBlob(session);
   releaseUrl(id);
   // 成品只是把备份里的声音片段按新顺序引用起来，不在浏览器里再写一份：
   // 备份所在的盘满了，也照样能存到下载文件夹（2026-12-11 C 盘写满时旧做法存不出来）。
   let file = recorded,
     blocks,
     note;
-  if (finalize)
+  if (fragmentedMp4(session))
     try {
       const parts = [];
       const report = await finalizeFragmented(

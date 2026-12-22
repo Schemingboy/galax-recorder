@@ -10,17 +10,7 @@
   <body class="library">
     <main>
       <header>
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          aria-hidden="true"
-          stroke="currentColor"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          stroke-width="2.6"
-        >
-          <path d="M2 10v4M6 6v12M10 2v20M14 7v10M18 4v16M22 10v4" />
-        </svg>
+        <img src="icons/source.svg" alt="" />
         <h1>录音库</h1>
         <div class="utility">
           <button id="refresh">
@@ -54,7 +44,32 @@
       </header>
       <p id="notice" class="notice" role="status" hidden></p>
       <p id="empty" class="empty" role="status">读取中</p>
-      <div id="recordings" aria-label="本地录音"></div>
+      <input
+        id="search"
+        type="search"
+        placeholder="搜标题或日期"
+        aria-label="搜索录音"
+        autocomplete="off"
+        hidden
+      />
+      <div id="recordings" class="list" aria-label="本地录音"></div>
+      <button id="older" class="fold" hidden></button>
+      <section id="gone" class="list" aria-label="文件已不在原处的录音" hidden>
+        <button id="gone-head" class="fold" aria-expanded="false" aria-controls="gone-body">
+          <span>文件已不在原处</span><span id="gone-count"></span>
+        </button>
+        <div id="gone-body" hidden>
+          <div id="gone-tip">
+            <p id="gone-note"></p>
+            <div class="utility">
+              <button id="gone-ask">全部删除</button>
+              <button id="gone-keep" hidden>不删</button>
+              <button id="gone-delete" class="danger" hidden></button>
+            </div>
+          </div>
+          <div id="gone-list" class="list"></div>
+        </div>
+      </section>
       <input
         id="saved-file"
         type="file"
@@ -62,6 +77,22 @@
         aria-label="选择已保存的录音文件"
         hidden
       />
+      <section id="player" aria-label="播放" hidden>
+        <p id="player-title"></p>
+        <button id="player-close" aria-label="关闭播放">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            aria-hidden="true"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-width="1.75"
+          >
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+        <audio id="audio" controls></audio>
+      </section>
     </main>
     <script type="module" src="recorder.js"></script>
   </body>

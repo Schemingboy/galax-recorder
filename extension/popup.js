@@ -1,7 +1,9 @@
-import { $, request, duration, statusLabel, createChannel } from './ui.js';
+import { $, request, duration, statusLabel, friendlyIssue, createChannel } from './ui.js';
 import { isCapturableUrl } from './sites.js';
 import { SILENCE_OPTIONS } from './silence.js';
 import { Wheel } from './wheel.js';
+import { LIGHT_STEP_MS, unpackLight } from './light.js';
+import { createMoon } from './moon.js';
 let snapshot = null,
   tab = null,
   busy = false,
@@ -188,10 +190,80 @@ const silence = new Wheel($('silence-minutes'), {
 silence.set(Number(localStorage.getItem('silenceMinutes')) || 20);
 const webLevel = createChannel('level'),
   micLevel = createChannel('microphone-level');
+// 月光只在录制时才准备；没好、画不了或中途丢了，都用声柱，录音不受影响。
+let moon = null,
+  moonAsked = false;
+async function prepareMoon() {
+  if (moonAsked) return;
+  moonAsked = true;
+  try {
+    moon = await createMoon($('moon'), {
+      onLost: () => {
+        moon = null;
+        paint();
+      },
+    });
+  } catch {
+    moon = null;
+  }
+  if (!moon) return;
+  moon.history(light.levels);
+  paint();
+}
+let light = { id: null, levels: [], readAt: 0 };
+// 面板关着时录音进程一直在记；打开后先取全部，之后只取新增的。
+async function readLight(id) {
+  if (light.id === id && Date.now() - light.readAt < LIGHT_STEP_MS) return;
+  if (light.id !== id) light = { id, levels: [], readAt: 0 };
+  light.readAt = Date.now();
+  try {
+    const next = await request('light', { target: 'offscreen', from: light.levels.length });
+    if (next.id !== id || light.id !== id) return;
+    light.levels = [...light.levels.slice(0, next.from), ...next.levels];
+    moon?.history(light.levels);
+  } catch {
+    // 只影响画面。下一轮再取。
+  }
+}
 function paintLevels(state = {}) {
   const active = state.active && state.phase === 'recording';
+  moon?.level(active ? state.levelDb : null);
   webLevel(active ? (state.microphone ? state.roomLevelDb : state.levelDb) : null);
   micLevel(active && state.microphone && !state.microphoneMuted ? state.microphoneLevelDb : null);
+}
+// 录完的一场。在这个面板里停的，马上看到；自己停的、关过浏览器的，下次打开时看到一次。
+let watched = null,
+  finished = null,
+  closed = null;
+function findFinished(state, latest) {
+  if (state.active) {
+    watched = state.id || null;
+    return null;
+  }
+  if (!latest?.bytes || latest.id === closed || latest.state === 'legacy') return null;
+  if (latest.id === finished || latest.id === watched) return latest.id;
+  const unseen =
+    latest.light &&
+    latest.endedAt > Date.now() - 24 * 3600_000 &&
+    localStorage.getItem('seen') !== latest.id &&
+    // 误关网页也算：人没点过停止，不知道录音还在不在。
+    (latest.stopReason !== 'user' || latest.state === 'interrupted');
+  return unseen ? latest.id : null;
+}
+function paintFinished(session) {
+  const label = statusLabel(session),
+    done = session.exportState === 'complete',
+    failed = session.exportState === 'interrupted',
+    cut = session.state !== 'ready';
+  const text = done ? (cut ? '已保存，录到中断前' : '已保存') : failed ? label : '保存中';
+  // 只在变化时写，读屏才不会每秒念一遍。
+  if ($('saved-state').textContent !== text) $('saved-state').textContent = text;
+  $('saved-state').dataset.tone = done ? '' : failed ? 'warning' : 'idle';
+  $('saved-title').textContent = session.title || '网页录音';
+  $('saved-open').textContent = failed ? '重新保存' : '打开文件夹';
+  $('saved-open').dataset.action = failed ? 'export' : 'show';
+  $('saved-open').disabled = busy || !(done || failed);
+  $('saved-again').disabled = busy;
 }
 function paintSilence(state) {
   const limit = state.silenceStopMinutes;
@@ -205,16 +277,16 @@ function paintSilence(state) {
   $('silence-status').toggleAttribute('data-counting', counting);
   $('quiet-label').textContent = counting ? '距自动停止' : '无声停止';
   const listening = !waiting && state.silenceWaitingForSound;
-  $('quiet-time').hidden = !!listening;
+  $('quiet-time').toggleAttribute('data-listening', !!listening);
   if (listening) {
-    $('quiet-time').textContent = '';
+    $('quiet-time').textContent = '等待声音';
     return;
   }
   $('quiet-time').textContent = counting
     ? duration(Math.ceil(remaining / 1000) * 1000).slice(3)
     : !waiting && !state.silenceMonitoring && !state.silenceWaitingForSound
       ? '电平待确认'
-      : limit + '′';
+      : limit + ' 分钟';
 }
 function paint() {
   const state = snapshot?.state || {},
@@ -224,8 +296,29 @@ function paint() {
     capturable = isCapturableUrl(tab?.url);
   document.body.dataset.recording = String(recording);
   document.body.dataset.waiting = String(waiting);
+  const newly = finished;
+  finished = snapshot ? findFinished(state, latest) : finished;
+  const view = finished ? latest || null : null;
+  document.body.toggleAttribute('data-saved', !!view);
   const running = recording && state.phase === 'recording';
   document.body.toggleAttribute('data-running', running);
+  const scene = !!moon && (recording || !!view);
+  document.body.toggleAttribute('data-moon', scene);
+  $('moon').hidden = !scene;
+  if (recording) {
+    prepareMoon();
+    moon?.show(state.startedAt);
+    if (!running) moon?.hold();
+  } else if (view) {
+    prepareMoon();
+    moon?.settle({
+      startedAt: view.startedAt,
+      endedAt: view.endedAt || view.lastCommittedAt || Date.now(),
+      light: unpackLight(view.light || ''),
+    });
+    paintFinished(view);
+    if (newly !== view.id) localStorage.setItem('seen', view.id);
+  } else moon?.hide();
   // 计时始终留在录制区。只有预约与保存需要在它旁边显示状态。
   const status = $('status').parentElement;
   const anchor = state.active ? $('elapsed') : $('file').parentElement;
@@ -239,14 +332,20 @@ function paint() {
         ? state.phase === 'stopping'
           ? ['保存中', 'idle']
           : ['录制中', state.issue ? 'warning' : 'recording']
-        : capturable
+        : capturable || view
           ? ['', '']
           : ['不支持此页', 'idle'];
   if ($('status').textContent !== label) $('status').textContent = label;
   $('state-dot').dataset.tone = tone;
   $('status').parentElement.hidden = !label;
   $('elapsed').textContent = duration(
-    waiting ? state.startAt - Date.now() : recording ? Date.now() - state.startedAt : 0,
+    waiting
+      ? state.startAt - Date.now()
+      : recording
+        ? Date.now() - state.startedAt
+        : view
+          ? (view.endedAt || view.lastCommittedAt || view.startedAt) - view.startedAt
+          : 0,
   );
   $('elapsed').setAttribute('aria-label', waiting ? '距开始' : '录制时长');
   $('inputs').hidden = !recording;
@@ -290,9 +389,11 @@ function paint() {
     ? !!state.microphone
     : (switches.get('microphone')?.on ?? !!snapshot?.microphone);
   // 两个滚筒是开始前的选择；开始后收起，只留无声停止的进度。
-  $('live').hidden = !state.active;
+  $('live').hidden = !state.active && !view;
   if (state.active && !$('dials').hidden) expand(null);
-  $('dials').hidden = !!state.active;
+  $('dials').hidden = !!state.active || !!view;
+  $('options').hidden = $('record').hidden = !!view;
+  $('saved').hidden = !view;
   $('schedule-value').textContent = two(hours.value) + ':' + two(minutes.value);
   $('schedule-fold').disabled = busy || !snapshot || !capturable;
   $('silence-fold').disabled = busy || !snapshot;
@@ -308,7 +409,7 @@ function paint() {
   $('silence').toggleAttribute('data-on', !!quietLimit);
   silence.setDisabled(busy || !snapshot);
   if (pendingSilence === null && quietLimit) silence.set(quietLimit);
-  $('silence-value').textContent = silence.value + '′';
+  $('silence-value').textContent = silence.value + ' 分钟';
   $('silence-fold').setAttribute('aria-label', '无声停止，' + silence.value + ' 分钟');
   const stopAfter = state.silenceStopMinutes;
   paintSilence(state);
@@ -323,7 +424,7 @@ function paint() {
       : '';
   const quiet =
     recording &&
-    !stopAfter &&
+    (!stopAfter || state.silenceWaitingForSound) &&
     state.levelDb != null &&
     Date.now() - (state.lastSoundAt || state.startedAt) > 30000
       ? state.microphone
@@ -339,9 +440,18 @@ function paint() {
       ? (waiting ? '已预约：' : '正在录制：') + (state.title || '另一标签页')
       : '';
   const mutedMic = recording && state.microphoneMuted ? '麦克风输入暂时中断，请检查设备' : '';
+  const lost =
+    !state.active && watched && latest?.id === watched && !latest.bytes
+      ? '这次没有录到声音，请检查网页音量后再录'
+      : '';
+  const unsaved = view?.exportError
+    ? friendlyIssue(view.exportError) + (view.retryAt ? '，稍后自动再试' : '')
+    : '';
   const message =
     actionError ||
     connectionError ||
+    unsaved ||
+    lost ||
     state.issue ||
     (!state.active && (snapshot?.alert || snapshot?.scheduleIssue)) ||
     mutedMic ||
@@ -407,6 +517,16 @@ $('record').addEventListener('click', () =>
     startAt = 0;
   }),
 );
+$('saved-open').addEventListener('click', () => {
+  const id = finished;
+  act(() => request($('saved-open').dataset.action, { sessionId: id }));
+});
+$('saved-again').addEventListener('click', () => {
+  closed = finished;
+  actionError = '';
+  paint();
+  $('record').focus({ preventScroll: true });
+});
 $('schedule-on').addEventListener('click', (event) => {
   if ($('schedule-on').checked) {
     expand('schedule', event);
@@ -478,6 +598,7 @@ try {
   actionError = error.message;
 }
 await refresh();
+if (snapshot?.state?.active) readLight(snapshot.state.id);
 const timer = setInterval(refresh, 1000);
 let readingLevels = false;
 const meterTimer = setInterval(async () => {
@@ -491,6 +612,7 @@ const meterTimer = setInterval(async () => {
       if (state.id === sessionId && state.phase === snapshot.state.phase) {
         paintLevels(state);
         paintSilence(state);
+        readLight(sessionId);
       }
     }
   } catch {

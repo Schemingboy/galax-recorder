@@ -23,13 +23,16 @@ export function statusLabel(session) {
     return session.state === 'stopping' ? '保存中' : '录制中';
   if (session.exportState === 'preparing') return '保存中';
   if (session.exportState === 'downloading') return '保存中';
-  if (session.exportState === 'interrupted') return session.exportedAt ? '文件已移走' : '保存失败';
+  if (session.exportState === 'interrupted') return session.exportedAt ? '文件已不在' : '保存失败';
   if (session.state === 'failed' && !session.bytes) return '无音频';
   if (session.state === 'interrupted' || session.state === 'failed')
     return session.exportState === 'complete' ? '中断 · 已保存' : '中断 · 待保存';
   if (session.exportState === 'complete') return '已保存';
   return session.state === 'legacy' ? '旧版备份' : '待保存';
 }
+// 存好过，后来文件不在原处了：多半是用户自己删掉或搬走的，不算出错。
+export const fileGone = (session) =>
+  !!session.exportedAt && (session.exportState === 'interrupted' || !!session.keepNote);
 export const localDate = (value) =>
   new Intl.DateTimeFormat('zh-CN', {
     month: '2-digit',
@@ -46,6 +49,7 @@ export function friendlyIssue(message) {
       FILE_ACCESS_DENIED: '无法写入下载文件夹，备份还在',
       FILE_FAILED: '录音文件写入失败，备份还在',
       NETWORK_FAILED: '保存中断，备份还在',
+      '录音进程中断；已提交的部分仍可导出': '录音中断了，已录的部分还能保存',
     }[message] || message
   );
 }
@@ -68,6 +72,8 @@ export function createChannel(id, count = 17) {
     meter.setAttribute('aria-valuetext', valid ? db.toFixed(1) + ' dB' : '电平未确认');
     strip.dataset.valid = String(valid);
     if (valid) {
+      // 刚开始就铺满整排，不从右边一根根长出来。
+      if (!history[count - 1]) history.fill(0.045);
       const level = Math.max(0.045, (db + 100) / 100);
       history.copyWithin(0, 1);
       history[count - 1] = level;

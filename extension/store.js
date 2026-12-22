@@ -95,9 +95,10 @@ export async function updateSession(id, change) {
   }
   return result;
 }
+// light：到这一片为止的月光，浏览器突然被关掉也留得住。
 // restarted：编码器中途重启后的第一片。记下它在整场数据里的起点，整理成品时分段读取，
 // 上一段末尾若不完整，不会连累后面的声音。
-export async function appendChunk(id, seq, blob, capturedAt, timecode, restarted = false) {
+export async function appendChunk(id, seq, blob, capturedAt, timecode, restarted = false, light) {
   if (!(blob instanceof Blob) || !blob.size || !Number.isSafeInteger(seq) || seq < 0)
     throw permanent('无效的录音分片');
   const db = await openStore(),
@@ -117,6 +118,7 @@ export async function appendChunk(id, seq, blob, capturedAt, timecode, restarted
         ...session,
         nextSeq: seq + 1,
         bytes: session.bytes + blob.size,
+        ...(light ? { light } : {}),
         ...(restarted ? { segments: [...(session.segments || []), session.bytes] } : {}),
         lastCommittedAt: capturedAt,
         lastTimecode: timecode,
@@ -170,7 +172,8 @@ export async function recoverAbandoned() {
       );
   }
 }
-export async function removeSession(id) {
+// discard：用户确认不要的，没存成或文件已不在也删；平时只删已确认保存的。
+export async function removeSession(id, { discard = false } = {}) {
   const db = await openStore(),
     tx = writeTransaction(db, ['sessions', 'chunks']);
   const done = transactionDone(tx);
@@ -178,8 +181,13 @@ export async function removeSession(id) {
   const read = tx.objectStore('sessions').get(id);
   read.onsuccess = () => {
     const session = read.result;
-    if (!session || ACTIVE_STATES.has(session.state) || session.exportState !== 'complete') {
-      failure = new Error('只能清理已确认保存的录音');
+    const busy = ['preparing', 'downloading'].includes(session?.exportState);
+    if (
+      !session ||
+      ACTIVE_STATES.has(session.state) ||
+      (discard ? busy : session.exportState !== 'complete')
+    ) {
+      failure = new Error(discard ? '这条录音正在使用，没有删除' : '只能清理已确认保存的录音');
       tx.abort();
       return;
     }

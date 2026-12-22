@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import vm from 'node:vm';
 import { webcrypto } from 'node:crypto';
 import { SilenceGuard, normalizeSilenceMinutes } from '../extension/silence.js';
+import { LightTrace } from '../extension/light.js';
 import {
   microphoneConstraints,
   microphoneError,
@@ -136,7 +137,7 @@ function harness({
     async getSession(id) {
       return records.get(id);
     },
-    async appendChunk(id, seq, blob, capturedAt, timecode, restarted) {
+    async appendChunk(id, seq, blob, capturedAt, timecode, restarted, light) {
       if (blockedWrite) await blockedWrite;
       if (disk.failWrite === true || failures < disk.failWrite) {
         failures++;
@@ -144,7 +145,7 @@ function harness({
       }
       const value = records.get(id);
       assert.equal(seq, value.nextSeq);
-      chunks.push({ seq, text: await blob.text(), restarted });
+      chunks.push({ seq, text: await blob.text(), restarted, light });
       const saved = await store.updateSession(id, {
         bytes: value.bytes + blob.size,
         nextSeq: seq + 1,
@@ -156,6 +157,7 @@ function harness({
   const context = vm.createContext({
     ...store,
     SilenceGuard,
+    LightTrace,
     normalizeSilenceMinutes,
     microphoneConstraints,
     microphoneError,
@@ -324,6 +326,22 @@ test('磁盘一时写不进去：录音不停，恢复后按原顺序补写，�
   assert.deepEqual(
     h.chunks.map((c) => c.text),
     ['one', 'two', 'three', 'last-audio'],
+  );
+});
+
+test('月光随每一片存下；算不出来时照样录、照样写', async () => {
+  const h = harness();
+  await start(h, 0);
+  say(h, 'one');
+  await until(() => h.chunks.length === 1);
+  assert.equal(h.chunks[0].light.length, 480);
+  h.engine.current.light = null;
+  say(h, 'two');
+  const result = await h.engine.stop();
+  assert.equal(result.state, 'ready');
+  assert.deepEqual(
+    h.chunks.map((c) => c.text),
+    ['one', 'two', 'last-audio'],
   );
 });
 

@@ -11,17 +11,7 @@
   <body class="library">
     <main>
       <header>
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          aria-hidden="true"
-          stroke="currentColor"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          stroke-width="2.6"
-        >
-          <path d="M2 10v4M6 6v12M10 2v20M14 7v10M18 4v16M22 10v4" />
-        </svg>
+        <img src="icons/source.svg" alt="" />
         <h1>设置</h1>
         <div class="utility">
           <button id="library">
@@ -88,11 +78,11 @@
           </details>
         </div>
       </section>
+      <p id="notice" class="notice" role="status" hidden></p>
       <div class="utility settings-actions">
         <button id="authorize" class="primary-action" disabled>允许使用麦克风</button>
         <button id="disable" disabled>关闭麦克风</button>
       </div>
-      <p id="notice" class="notice" role="status" hidden></p>
     </main>
     <script type="module" src="microphone-settings.js"></script>
   </body>

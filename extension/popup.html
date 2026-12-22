@@ -8,24 +8,9 @@
   </head>
   <body class="popup">
     <main>
+      <canvas id="moon" aria-hidden="true" hidden></canvas>
       <header id="heading">
-        <svg
-          id="mark"
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2.6"
-          stroke-linejoin="round"
-          stroke-linecap="round"
-        >
-          <path d="M2 10v4" />
-          <path d="M6 6v12" />
-          <path d="M10 2v20" />
-          <path d="M14 7v10" />
-          <path d="M18 4v16" />
-          <path d="M22 10v4" />
-        </svg>
+        <img id="mark" src="icons/source.svg" alt="" />
         <h1>拾音</h1>
         <p class="state" role="status" aria-live="polite" hidden>
           <span id="status"></span><i id="state-dot" aria-hidden="true"></i>
@@ -206,7 +191,15 @@
             </div>
           </div>
         </div>
-        <div class="group options">
+        <div id="saved" hidden>
+          <p id="saved-state" role="status"></p>
+          <p id="saved-title"></p>
+          <div class="saved-actions">
+            <button id="saved-open" class="record">打开文件夹</button>
+            <button id="saved-again" class="record" data-kind="cancel">再录一场</button>
+          </div>
+        </div>
+        <div id="options" class="group options">
           <div class="control row" id="silence-status" role="timer" hidden>
             <svg
               viewBox="0 0 24 24"

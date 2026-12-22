@@ -7,7 +7,7 @@ import { blockDigests } from '../extension/verify-file.js';
 const source =
   (await fs.readFile(new URL('../extension/exporter.js', import.meta.url), 'utf8'))
     .replace(/^import[\s\S]*?;\r?\n/gm, '')
-    .replace(/^export (async function|function) /gm, '$1 ') +
+    .replace(/^export (async function|function|const) /gm, '$1 ') +
   '\nglobalThis.api = { exportRecording, releaseExport, sweepExports };';
 
 const ID = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';

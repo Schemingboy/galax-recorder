@@ -32,6 +32,10 @@ const serial = (fn) => {
   controls = result.catch(() => {});
   return result;
 };
+// 新装的存进「拾音」；已经装过的沿用 dukang，免得同一个人的录音分在两处。
+async function folder() {
+  return (await chrome.storage.local.get({ folder: 'dukang' })).folder;
+}
 async function microphoneSettings() {
   const settings = await chrome.storage.local.get({
     monitor: true,
@@ -508,7 +512,7 @@ function beginExport(id, { auto = false } = {}) {
       });
       const downloadId = await chrome.downloads.download({
         url: blob.url,
-        filename: 'dukang/' + session.name,
+        filename: (await folder()) + '/' + session.name,
         saveAs: false,
         conflictAction: 'uniquify',
       });
@@ -626,6 +630,20 @@ async function clean(id, proof) {
   await removeSession(id);
   return true;
 }
+// 用户在录音库里确认删除的。存好且文件还在的不走这里，走「清理备份」先核对文件。
+async function discard(id) {
+  const session = await getSession(id);
+  if (!session) return;
+  if (
+    session.state === 'legacy' ||
+    ACTIVE_STATES.has(session.state) ||
+    exporting.has(id) ||
+    (session.exportState === 'complete' && !session.keepNote)
+  )
+    throw new Error('这条录音不能删除');
+  await engine('remove-export', { sessionId: id });
+  await removeSession(id, { discard: true });
+}
 async function route(message, sender) {
   switch (message.type) {
     case 'status': {
@@ -728,6 +746,14 @@ async function route(message, sender) {
       });
     case 'clean':
       return locked(message.sessionId, () => clean(message.sessionId, message.proof));
+    case 'discard': {
+      // 一条删不掉不耽误别的，最后再说。
+      let failure;
+      for (const id of message.sessionIds || [message.sessionId])
+        await locked(id, () => discard(id)).catch((error) => (failure ||= error));
+      if (failure) throw failure;
+      return true;
+    }
     case 'open-library':
       return chrome.tabs.create({ url: ROOT + 'recorder.html' });
     default:
@@ -796,7 +822,8 @@ chrome.tabCapture.onStatusChanged.addListener((info) => {
       chrome.action.setBadgeText({ text: '!' }).catch(() => {});
     });
 });
-chrome.runtime.onInstalled.addListener(async () => {
+chrome.runtime.onInstalled.addListener(async ({ reason } = {}) => {
+  if (reason === 'install') await chrome.storage.local.set({ folder: '拾音' });
   // 移除 v1 遗留的动态注入注册，不再向页面注入钩子。
   await chrome.scripting.unregisterContentScripts({ ids: ['galax-recorder'] }).catch(() => {});
   await library().catch(() => {});

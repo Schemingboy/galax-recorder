@@ -91,6 +91,11 @@ export async function lab() {
         res.end(await fs.readFile(path.join(root, 'fonts/Allo.woff2')));
         return;
       }
+      if (pathname === '/icons/source.svg') {
+        res.setHeader('Content-Type', 'image/svg+xml');
+        res.end(await fs.readFile(path.join(root, 'icons/source.svg')));
+        return;
+      }
       const name = path.basename(pathname);
       if (!/^[\w.-]+\.(js|css|html)$/.test(name)) {
         res.writeHead(404).end();
