@@ -22,10 +22,9 @@
   gap: 12px;
   margin: 0 2px 24px;
 }
-.library header > svg {
+.library header > img {
   width: 30px;
   height: 30px;
-  color: var(--accent);
 }
 .library h1 {
   font-size: var(--page-title);
@@ -86,42 +85,155 @@
   padding: 64px 0;
   border-radius: 16px;
 }
-#recordings {
+/* 一张清单，不是一叠卡片：行与行只隔一道缝。 */
+.list {
   display: grid;
-  gap: 16px;
+  gap: 2px;
   grid-template-columns: minmax(0, 1fr);
+  border-radius: 16px;
+  overflow: clip;
 }
-.recording {
-  padding: 16px var(--gutter);
+/* 收起来的那几行：比录音矮，不抢眼。 */
+.fold {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  padding: 8px 20px;
+  border: 0;
   background: var(--face);
+  color: var(--secondary);
+  font-size: var(--control-text);
+  text-align: left;
+}
+#older {
+  justify-content: center;
+  margin-top: 2px;
   border-radius: 16px;
 }
-.recording-top,
+#gone {
+  margin-top: 12px;
+}
+#gone-count {
+  margin-left: auto;
+}
+#gone-head:after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin: -4px 0 0 4px;
+  border: solid;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  transition: transform 160ms var(--ease);
+}
+#gone-head[aria-expanded='true']:after {
+  margin-top: 4px;
+  transform: rotate(225deg);
+}
+.fold:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+  border-radius: 12px;
+}
+#gone-tip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 4px 20px 14px;
+  background: var(--face);
+}
+#gone-tip p {
+  flex: 1 1 220px;
+  margin: 0;
+  color: var(--secondary);
+  font-size: var(--caption);
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+#gone-list {
+  margin-top: 2px;
+  border-radius: 0;
+}
+/* 月亮｜标题与日期｜时长或此刻该做的事｜展开 */
+.recording {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--sky-width) minmax(0, 1fr) auto 10px;
+  grid-template-rows: auto auto;
+  column-gap: 14px;
+  align-items: center;
+  padding: 6px 18px 6px 6px;
+  background: var(--face);
+  --sky: 64px;
+  --sky-width: 84px;
+}
+.recording:after {
+  content: '';
+  grid-area: 1 / 4 / span 2;
+  width: 7px;
+  height: 7px;
+  margin-top: -4px;
+  border: solid var(--secondary);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  transition: transform 160ms var(--ease);
+  pointer-events: none;
+}
+.recording:has(h2 [aria-expanded='true']):after {
+  margin-top: 4px;
+  transform: rotate(225deg);
+}
+.recording h2 {
+  grid-area: 1 / 2;
+  align-self: end;
+  min-width: 0;
+}
+.recording h2 button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recording h2 [aria-expanded='true'] {
+  white-space: normal;
+}
+/* 月亮右边整块都能点开，不必对准标题。 */
+.recording h2 button:before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto calc(var(--sky-width) + 6px);
+  height: calc(var(--sky) + 12px);
+}
+.recording h2 button:focus-visible {
+  outline: none;
+}
+.recording h2 button:focus-visible:before {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+  border-radius: 12px;
+}
 .section-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
 }
-.recording h2 {
-  min-width: 0;
-  flex: 1;
-}
-.recording .state,
 .section-head #status {
   color: var(--warning);
   font-size: var(--caption);
   line-height: 1.6;
   padding-top: 2px;
 }
-.recording .state {
-  flex: none;
-  gap: 4px;
-  white-space: nowrap;
-  display: flex;
-  align-items: center;
-}
-.recording .state:before,
+.recording .state[data-tone]:before,
 .section-head #status:before {
   content: '';
   display: inline-block;
@@ -130,95 +242,88 @@
   border-radius: 50%;
   background: currentColor;
 }
-.recording .state[data-complete='true'] {
-  color: var(--ok);
+.recording .state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  color: inherit;
+  font-size: inherit;
 }
-.recording .state[data-recording] {
+.recording .state[data-tone='warning'] {
+  color: var(--warning);
+}
+.recording .state[data-tone='recording'] {
   color: var(--accent);
 }
-.filename,
-.meta,
-.detail-note,
-.recording .issue,
-.recovery-help {
+.recording p,
+.detail-note {
+  margin: 0;
   font-size: var(--caption);
   color: var(--secondary);
   overflow-wrap: anywhere;
   line-height: 1.6;
   text-wrap: pretty;
 }
-.filename {
-  margin: 4px 0 0;
+.recording .meta {
+  grid-area: 2 / 2;
+  align-self: start;
 }
-.meta {
+.meta,
+.facts {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
-  gap: 4px 12px;
-  margin-top: 4px;
+  column-gap: 12px;
 }
-.meta .duration {
-  font-weight: 600;
-  color: var(--ink);
-  font-size: var(--control-text);
+.meta > span:not(.date),
+.facts > span {
+  white-space: nowrap;
 }
-.recording > .utility {
-  margin-top: 12px;
+.duration {
+  grid-area: 1 / 3 / span 2;
 }
-.file-info ~ .utility {
-  margin-top: 16px;
+.need {
+  grid-area: 1 / 3 / span 2;
+  position: relative;
 }
-.recording .issue {
-  margin: 4px 0 0;
+.recording > .issue,
+.recording > .more {
+  grid-column: 2 / -1;
+}
+.recording > .issue {
+  padding-bottom: 6px;
+}
+.recording .issue[data-need],
+.cleanup .issue {
   color: var(--warning);
 }
-.recording .issue.info {
-  color: var(--secondary);
+.more {
+  padding: 2px 0 10px;
 }
+.more > .utility,
 .cleanup {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  border-top: 1px solid var(--faint);
-  margin-top: 16px;
-  padding-top: 16px;
-  font-size: var(--caption);
+  margin-top: 12px;
 }
-.cleanup .danger:not(:disabled) {
+.cleanup .utility {
+  margin-top: 8px;
+}
+.recording .cleanup p:not(.issue) {
+  color: var(--ink);
+}
+.utility .danger:not(:disabled) {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
-.recovery-help p,
 .detail-note {
   margin: 4px 0 0;
 }
-.library summary:not(.meta) {
+.library summary {
   display: inline-flex;
   gap: 6px;
   font-size: var(--caption);
   min-height: 38px;
 }
-.file-info {
-  border: 0;
-}
-.library summary.meta {
-  display: flex;
-  justify-content: flex-start;
-  margin-top: 0;
-  min-height: 32px;
-}
-.library summary.meta span {
-  white-space: nowrap;
-}
-.library summary.meta span:last-child {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-.library summary:not(.meta):after,
-.library summary.meta span:last-child:after {
+.library summary:after {
   content: '';
   width: 6px;
   height: 6px;
@@ -227,43 +332,149 @@
   transform: rotate(45deg);
   margin: 0 3px 3px;
 }
-.library details[open] > summary:not(.meta):after,
-.library details[open] > summary.meta span:last-child:after {
+.library details[open] > summary:after {
   transform: rotate(225deg);
   margin-top: 6px;
 }
-.library summary,
-.library summary .duration {
+.library summary {
   transition: color var(--feedback);
 }
 @media (hover: hover) and (pointer: fine) {
   .utility button:enabled:hover {
     background: color-mix(in srgb, var(--ink) 10%, transparent);
   }
-  .cleanup .danger:enabled:hover {
+  .utility .danger:enabled:hover {
     background: color-mix(in srgb, var(--accent) 16%, transparent);
   }
-  .library summary:hover {
+  .library summary:hover,
+  .fold:hover {
     color: var(--ink);
   }
-  .library summary:hover .duration {
-    color: var(--ok);
+  .recording h2 button:hover:before {
+    background: color-mix(in srgb, var(--ink) 3%, transparent);
   }
 }
-.recovery-help,
 .library #processing-details {
   border: 0;
   margin-top: 4px;
 }
-.file-info ~ .recovery-help {
-  margin-top: 8px;
-}
-.recovery-help .utility {
-  margin-top: 8px;
-}
 .library .notice {
   font-size: var(--control-text);
   line-height: 1.6;
+}
+#search {
+  width: 100%;
+  min-height: 42px;
+  margin: 0 0 16px;
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--face);
+  color: var(--ink);
+  font-size: var(--control-text);
+}
+#search::placeholder {
+  color: var(--secondary);
+}
+/* 每场一片自己的海，月亮就是播放键。 */
+.sky {
+  grid-area: 1 / 1 / span 2;
+  position: relative;
+  align-self: start;
+  width: var(--sky-width);
+  height: var(--sky);
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  /* 照片还没画好、或这台机器画不了时，也是那个钟点的海。 */
+  background: linear-gradient(var(--top), var(--horizon) 47%, var(--water) 47%);
+  --disc: 22px;
+}
+.moon {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 240ms ease-out;
+}
+.moon[data-ready] {
+  opacity: 1;
+}
+.disc {
+  position: absolute;
+  left: calc(50% - var(--disc) / 2);
+  top: 6px;
+  width: var(--disc);
+  height: var(--disc);
+  border-radius: 50%;
+  background: var(--moon);
+}
+/* 没录到声音：海还在，暗下去。正在录：红月亮。 */
+.sky[data-silent] {
+  opacity: 0.45;
+}
+.disc[data-recording] {
+  background: var(--accent);
+}
+.disc svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: #1c3450;
+}
+.disc svg:last-child,
+[data-sounding] .disc svg:first-child {
+  display: none;
+}
+[data-sounding] .disc svg:last-child {
+  display: block;
+}
+#player {
+  position: sticky;
+  bottom: 16px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 16px;
+  padding: 10px 12px 12px 18px;
+  border-radius: 16px;
+  background: var(--face);
+  box-shadow:
+    0 0 0 1px var(--faint),
+    0 8px 28px #0003;
+}
+#player-title {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--control-text);
+  font-weight: 600;
+}
+#player-close {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--secondary);
+}
+#player-close:hover {
+  background: var(--faint);
+}
+#player-close svg {
+  width: 18px;
+  height: 18px;
+}
+#audio {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 40px;
 }
 @media (min-width: 660px) {
   :root {
@@ -286,7 +497,7 @@
   .library h1 {
     --page-title: 1.25rem;
   }
-  .library header > svg {
+  .library header > img {
     width: 25px;
     height: 25px;
   }
@@ -296,31 +507,39 @@
     font-size: var(--caption);
     gap: 5px;
   }
-  #recordings {
-    gap: 12px;
-  }
-  .recording-top {
-    gap: 10px;
-  }
-
   .utility button {
     min-width: 0;
     padding-inline: 12px;
     min-height: 40px;
   }
+  .recording {
+    --sky: 56px;
+    --sky-width: 60px;
+    column-gap: 12px;
+    padding-right: 14px;
+  }
+  /* 标题占满一行，时长退到日期那行的右边。 */
+  .recording h2 {
+    grid-column: 2 / 4;
+  }
+  .recording > .duration {
+    grid-area: 2 / 3;
+    align-self: start;
+  }
+  .need {
+    grid-area: auto / 2 / auto / -1;
+    padding: 6px 0;
+  }
 }
 @media (max-width: 355px) {
-  .recording {
-    padding-inline: 12px;
-  }
-  .meta {
-    column-gap: 8px;
-  }
   .library header button svg {
     display: none;
   }
-  .recording .utility button {
-    padding-inline: 10px;
+  .week {
+    display: none;
+  }
+  .recording > .duration {
+    font-size: var(--caption);
   }
 }
 @media (prefers-reduced-motion: reduce) {

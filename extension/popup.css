@@ -269,8 +269,7 @@ dd {
   flex: none;
   color: var(--secondary);
 }
-.popup header > svg {
-  color: var(--accent);
+.popup header > img {
   width: 25px;
   height: 25px;
 }
@@ -292,7 +291,7 @@ dd {
   height: auto;
 }
 .popup header .state {
-  order: 1;
+  margin: 0 0 0 2px;
 }
 .footer button,
 .fold {
@@ -725,7 +724,7 @@ body[data-waiting='true'] .elapsed {
   }
 }
 
-/* 标志仅表示录制在进行。声音有多大由下面两路声柱表达。 */
+/* 计时与画面已说明正在录；文字状态只留给读屏。 */
 [data-running] .state {
   position: absolute;
   width: 1px;
@@ -733,45 +732,109 @@ body[data-waiting='true'] .elapsed {
   overflow: hidden;
   clip-path: inset(50%);
 }
-.popup[data-running] #mark {
-  background: var(--accent);
-  color: var(--paper);
-  border-radius: 8px;
-  padding: 4px;
-  box-sizing: content-box;
-  width: 19px;
-  height: 19px;
+
+/* 录制时上半截是海面。标题栏浮在天上，计时与按钮留在下面。 */
+#moon {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: var(--sea);
 }
-@keyframes recording-mark {
-  0%,
-  100% {
-    transform: scaleY(0.72);
-  }
-  45% {
-    transform: scaleY(1.08);
-  }
-  75% {
-    transform: scaleY(0.88);
-  }
+.popup[data-moon] {
+  --sea: 248px;
+  position: relative;
 }
-@media (prefers-reduced-motion: no-preference) {
-  [data-running] #mark path {
-    transform-origin: 12px 12px;
-    animation: recording-mark 1.56s ease-in-out infinite;
-  }
-  [data-running] #mark path:nth-child(2) {
-    animation-delay: -0.24s;
-  }
-  [data-running] #mark path:nth-child(3) {
-    animation-delay: -0.48s;
-  }
-  [data-running] #mark path:nth-child(4) {
-    animation-delay: -0.72s;
-  }
-  [data-running] #mark path:nth-child(5) {
-    animation-delay: -0.96s;
-  }
-  [data-running] #mark path:nth-child(6) {
-    animation-delay: -1.2s;
+.popup[data-moon]:has(#mic-channel:not([hidden])) {
+  --sea: 206px;
+}
+[data-moon] #heading {
+  position: relative;
+  color: #fff6e6;
+  height: 34px;
+  flex-wrap: nowrap;
+  margin-bottom: calc(var(--sea) - 48px + 12px);
+}
+[data-moon] #heading .footer svg {
+  color: #fff6e6;
+}
+[data-moon] #heading .footer button:enabled:hover {
+  background: #fff3;
+}
+[data-moon] #heading :focus-visible {
+  outline-color: #fff6e6;
+  outline-offset: 0;
+}
+.popup[data-moon] #live:not(:has(#inputs[hidden])) {
+  background: none;
+  padding: 0;
+  margin-bottom: 12px;
+}
+[data-moon][data-running] .readout {
+  padding: 0;
+}
+[data-moon][data-running] .elapsed {
+  font-size: 38px;
+}
+/* 只录网页时，光本身就是音量；开了麦克风才需要分辨两路。 */
+[data-moon] #inputs:has(#mic-channel[hidden]) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+[data-moon] #inputs {
+  margin-top: 12px;
+}
+[data-moon] .bars {
+  height: 30px;
+}
+
+/* 录完的一场停在这里：同一片海、同一个计时位置，只是不再往前走。 */
+[data-saved] .readout {
+  justify-content: center;
+  padding: 0;
+}
+[data-saved] .elapsed {
+  font-size: 38px;
+  line-height: 1.1;
+}
+#saved {
+  text-align: center;
+  margin-top: 6px;
+}
+#saved p {
+  margin: 0;
+}
+#saved-state {
+  color: var(--ok);
+  font-size: 15px;
+  font-weight: 600;
+}
+#saved-state[data-tone='idle'] {
+  color: var(--secondary);
+}
+#saved-state[data-tone='warning'] {
+  color: var(--warning);
+}
+#saved-title {
+  color: var(--secondary);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.saved-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 20px;
+}
+#saved-open:enabled {
+  background: var(--ok);
+}
+@media (hover: hover) and (pointer: fine) {
+  #saved-open:enabled:hover {
+    background: color-mix(in srgb, var(--ok) 84%, var(--ink));
   }
 }

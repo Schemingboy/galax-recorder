@@ -6,6 +6,7 @@ import { webcrypto } from 'node:crypto';
 import { isRoomUrl, isCapturableUrl, siteLabel, sourceOrigin } from '../extension/sites.js';
 import { SILENCE_OPTIONS, normalizeSilenceMinutes } from '../extension/silence.js';
 import { abandonedPatch } from '../extension/store.js';
+import { t, trMsg } from '../extension/i18n.js';
 
 const source = (
   await fs.readFile(new URL('../extension/background.js', import.meta.url), 'utf8')
@@ -41,6 +42,7 @@ function harness({
   let state = { active: false },
     listener,
     clickNotice,
+    installed,
     captures = 0,
     exportsStarted = 0,
     searchCount = 0;
@@ -83,6 +85,7 @@ function harness({
   };
   const chrome = {
     storage: { local: storage(local), session: storage(temporary) },
+    scripting: { async unregisterContentScripts() {} },
     runtime: {
       id: 'test',
       getURL: () => root,
@@ -91,7 +94,11 @@ function harness({
           listener = fn;
         },
       },
-      onInstalled: event(),
+      onInstalled: {
+        addListener(fn) {
+          installed = fn;
+        },
+      },
       onStartup: event(),
       async getContexts() {
         return [];
@@ -224,6 +231,8 @@ function harness({
       SILENCE_OPTIONS,
       normalizeSilenceMinutes,
       abandonedPatch,
+      t,
+      trMsg,
     });
   const request = (type, values = {}, page = 'popup.html') =>
     new Promise((resolve) =>
@@ -249,6 +258,7 @@ function harness({
     opened,
     disk,
     clickNotice: () => clickNotice('shiyin-alert'),
+    install: (reason) => installed({ reason }),
     reload,
     request,
     get captures() {
@@ -618,6 +628,23 @@ test('下载记录被清空后，用户选中的文件核对一致仍可清理�
   assert.equal(h.sessions.has('session'), false);
 });
 
+test('删除：文件已不在、没存成的可以删；存好的、正在录或正在存的不给删，一条不行不耽误别的', async () => {
+  const h = harness();
+  const put = (id, more) =>
+    h.sessions.set(id, { id, state: 'ready', bytes: 10, nextSeq: 1, name: id, ...more });
+  put('moved', { exportState: 'interrupted', exportedAt: 1 });
+  put('lost', { exportState: 'complete', exportedAt: 1, keepNote: '没找到' });
+  put('unsaved', { state: 'interrupted', exportState: 'none' });
+  put('silent', { state: 'failed', bytes: 0, exportState: 'none' });
+  put('safe', { exportState: 'complete', exportedAt: Date.now() });
+  put('live', { state: 'recording', exportState: 'none' });
+  put('legacy', { state: 'legacy', exportState: 'none' });
+  const all = await h.request('discard', { sessionIds: [...h.sessions.keys()] });
+  assert.equal(all.ok, false);
+  assert.deepEqual([...h.sessions.keys()], ['safe', 'live', 'legacy']);
+  assert.equal((await h.request('discard', { sessionId: 'moved' })).ok, true, '已经没了也不报错');
+});
+
 test('等待定时开始时录音进程重启：恢复原静音，面板说明预约已取消', async () => {
   const h = harness({ tabUrl: 'https://meet.example.com/abc' });
   const reply = await h.request('start', { tabId: 1, startAt: Date.now() + 600_000 });
@@ -895,4 +922,17 @@ test('自动清理：浏览器一开始还说文件在、过一会才发现移�
   await until(() => h.sessions.get('session').keepNote);
   assert.deepEqual(h.removed, []);
   assert.match(h.sessions.get('session').keepNote, /备份继续留着/);
+});
+
+test('新装的存进「拾音」；升级的沿用 dukang，不把录音分在两处', async () => {
+  for (const [reason, name] of [
+    ['install', '拾音/test.m4a'],
+    ['update', 'dukang/test.m4a'],
+  ]) {
+    const h = harness();
+    await h.install(reason);
+    h.sessions.set('session', m4aSession());
+    await h.request('export', { sessionId: 'session' }, 'recorder.html');
+    assert.equal(h.downloads[0].filename, name);
+  }
 });

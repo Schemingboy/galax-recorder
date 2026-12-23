@@ -3,35 +3,25 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>拾音</title>
+    <title data-i18n="Shiyin">拾音</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body class="popup">
     <main>
+      <canvas id="moon" aria-hidden="true" hidden></canvas>
       <header id="heading">
-        <svg
-          id="mark"
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2.6"
-          stroke-linejoin="round"
-          stroke-linecap="round"
-        >
-          <path d="M2 10v4" />
-          <path d="M6 6v12" />
-          <path d="M10 2v20" />
-          <path d="M14 7v10" />
-          <path d="M18 4v16" />
-          <path d="M22 10v4" />
-        </svg>
-        <h1>拾音</h1>
+        <img id="mark" src="icons/source.svg" alt="" />
+        <h1 data-i18n="Shiyin">拾音</h1>
         <p class="state" role="status" aria-live="polite" hidden>
           <span id="status"></span><i id="state-dot" aria-hidden="true"></i>
         </p>
-        <nav class="footer" aria-label="其他页面">
-          <button id="file" aria-label="录音库" aria-describedby="file-state">
+        <nav class="footer" aria-label="其他页面" data-i18n-aria="Pages">
+          <button
+            id="file"
+            aria-label="录音库"
+            data-i18n-aria="Library"
+            aria-describedby="file-state"
+          >
             <svg
               viewBox="0 0 24 24"
               aria-hidden="true"
@@ -46,7 +36,7 @@
               /></svg
             ><span id="file-state"></span>
           </button>
-          <button id="microphone-settings" aria-label="设置">
+          <button id="microphone-settings" aria-label="设置" data-i18n-aria="Settings">
             <svg
               viewBox="0 0 24 24"
               aria-hidden="true"
@@ -63,7 +53,7 @@
           </button>
         </nav>
       </header>
-      <section class="transport" aria-label="录制控制">
+      <section class="transport" aria-label="录制控制" data-i18n-aria="Recording controls">
         <div id="dials" class="group">
           <div class="control">
             <div class="row">
@@ -83,7 +73,8 @@
                   stroke-linecap="round"
                 >
                   <path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2" /></svg
-                ><span>定时开始</span><span id="schedule-value" class="value"></span
+                ><span data-i18n="Start at">定时开始</span
+                ><span id="schedule-value" class="value"></span
                 ><svg
                   viewBox="0 0 24 24"
                   aria-hidden="true"
@@ -102,6 +93,7 @@
                   role="switch"
                   type="checkbox"
                   aria-label="定时开始"
+                  data-i18n-aria="Start at"
                   disabled
               /></label>
             </div>
@@ -127,7 +119,8 @@
                   stroke-linecap="round"
                 >
                   <path d="M3 10v4M7 6v12M11 9v6M15 11v2M19 12h2" /></svg
-                ><span>无声停止</span><span id="silence-value" class="value"></span
+                ><span data-i18n="Silence stop">无声停止</span
+                ><span id="silence-value" class="value"></span
                 ><svg
                   viewBox="0 0 24 24"
                   aria-hidden="true"
@@ -146,6 +139,7 @@
                   role="switch"
                   type="checkbox"
                   aria-label="无声停止"
+                  data-i18n-aria="Silence stop"
                   disabled
               /></label>
             </div>
@@ -159,7 +153,15 @@
         </div>
         <div id="live" hidden>
           <div class="readout" id="readout">
-            <div id="elapsed" class="elapsed" role="timer" aria-label="录制时长">00:00:00</div>
+            <div
+              id="elapsed"
+              class="elapsed"
+              role="timer"
+              aria-label="录制时长"
+              data-i18n-aria="Duration"
+            >
+              00:00:00
+            </div>
           </div>
           <div id="inputs" hidden>
             <div class="channel">
@@ -176,9 +178,16 @@
                   <path
                     d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM3 9h18M6 6.5h1"
                   /></svg
-                >网页
+                ><span data-i18n="Tab">网页</span>
               </div>
-              <meter id="level" min="-100" max="0" value="-100" aria-label="网页音量"></meter>
+              <meter
+                id="level"
+                min="-100"
+                max="0"
+                value="-100"
+                aria-label="网页音量"
+                data-i18n-aria="Tab level"
+              ></meter>
             </div>
             <div class="channel" id="mic-channel">
               <div class="channel-name">
@@ -194,7 +203,7 @@
                   <path
                     d="M9 5a3 3 0 0 1 6 0v7a3 3 0 1 1-6 0ZM5 11v1a7 7 0 1 0 14 0v-1M12 19v3"
                   /></svg
-                >麦克风
+                ><span data-i18n="Mic">麦克风</span>
               </div>
               <meter
                 id="microphone-level"
@@ -202,11 +211,22 @@
                 max="0"
                 value="-100"
                 aria-label="麦克风音量"
+                data-i18n-aria="Microphone level"
               ></meter>
             </div>
           </div>
         </div>
-        <div class="group options">
+        <div id="saved" hidden>
+          <p id="saved-state" role="status"></p>
+          <p id="saved-title"></p>
+          <div class="saved-actions">
+            <button id="saved-open" class="record" data-i18n="Open folder">打开文件夹</button>
+            <button id="saved-again" class="record" data-kind="cancel" data-i18n="Record again">
+              再录一场
+            </button>
+          </div>
+        </div>
+        <div id="options" class="group options">
           <div class="control row" id="silence-status" role="timer" hidden>
             <svg
               viewBox="0 0 24 24"
@@ -234,8 +254,14 @@
                 <path
                   d="M9 5a3 3 0 0 1 6 0v7a3 3 0 1 1-6 0ZM5 11v1a7 7 0 1 0 14 0v-1M12 19v3"
                 /></svg
-              ><span>麦克风</span
-              ><input id="microphone" role="switch" type="checkbox" aria-label="麦克风" disabled
+              ><span data-i18n="Microphone">麦克风</span
+              ><input
+                id="microphone"
+                role="switch"
+                type="checkbox"
+                aria-label="麦克风"
+                data-i18n-aria="Microphone"
+                disabled
             /></label>
           </div>
           <label class="control row"
@@ -249,12 +275,19 @@
               stroke-linecap="round"
             >
               <path d="M3 9h4l5-4v14l-5-4H3zM16 9a4.5 4.5 0 0 1 0 6M19 6a9 9 0 0 1 0 12" /></svg
-            ><span>本机播放</span
-            ><input id="monitor" role="switch" type="checkbox" aria-label="本机播放" disabled
+            ><span data-i18n="Local playback">本机播放</span
+            ><input
+              id="monitor"
+              role="switch"
+              type="checkbox"
+              aria-label="本机播放"
+              data-i18n-aria="Local playback"
+              disabled
           /></label>
         </div>
         <button id="record" class="record" disabled>
-          <span class="record-symbol" aria-hidden="true"></span><span id="record-label">录制</span>
+          <span class="record-symbol" aria-hidden="true"></span
+          ><span id="record-label" data-i18n="Record">录制</span>
         </button>
       </section>
       <p id="notice" class="notice" role="status" hidden></p>

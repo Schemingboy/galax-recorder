@@ -6,8 +6,8 @@ $manifest = Get-Content -LiteralPath (Join-Path $Root 'extension/manifest.json')
 $failures = New-Object System.Collections.Generic.List[string]
 $checks = 0
 function Check([bool]$ok, [string]$label) { $script:checks++; if (-not $ok) { $script:failures.Add($label) } }
-$required = @('README.md','docs/ARCHITECTURE.md','docs/FEATURES.md','extension/README.md','extension/INSTALL.md','extension/manifest.json','extension/background.js','extension/offscreen.html','extension/offscreen.js','extension/engine.js','extension/store.js','extension/exporter.js','extension/mp4.js','extension/popup.html','extension/popup.css','extension/popup.js','extension/recorder.html','extension/recorder.css','extension/recorder.js','extension/verify-file.js','extension/ui.js','extension/microphone.js','extension/microphone.html','extension/microphone.css','extension/microphone-settings.js')
-$required += @('extension/fonts/Allo.woff2','extension/fonts/OFL.txt')
+$required = @('README.md','docs/ARCHITECTURE.md','docs/FEATURES.md','extension/README.md','extension/INSTALL.md','extension/manifest.json','extension/background.js','extension/offscreen.html','extension/offscreen.js','extension/engine.js','extension/store.js','extension/exporter.js','extension/mp4.js','extension/popup.html','extension/popup.css','extension/popup.js','extension/recorder.html','extension/recorder.css','extension/recorder.js','extension/verify-file.js','extension/light.js','extension/moon.js','extension/moon-worker.js','extension/play-worker.js','extension/ui.js','extension/microphone.js','extension/microphone.html','extension/microphone.css','extension/microphone-settings.js')
+$required += @('extension/i18n.js','extension/_locales/zh_CN/messages.json','extension/_locales/en/messages.json','extension/fonts/Allo.woff2','extension/fonts/OFL.txt')
 foreach ($rel in $required) { Check (Test-Path -LiteralPath (Join-Path $Root $rel) -PathType Leaf) "missing: $rel" }
 Check ($manifest.manifest_version -eq 3) 'MV3 required'
 $package = Get-Content -LiteralPath (Join-Path $Root 'package.json') -Raw | ConvertFrom-Json

@@ -5,15 +5,15 @@
 适用于 Chrome、Edge 等 Chromium 内核浏览器（116 及以上），Windows / macOS 通用，零运行时依赖。
 
 <p align="center">
-  <img src="docs/screenshots/recording.png" width="340" alt="深色模式下同时录制网页和麦克风，居中显示时长和两路音量" />
-  <img src="docs/screenshots/schedule.png" width="340" alt="深色模式下，用时分滚轮预约 13:30 开始录制" />
+  <img src="docs/screenshots/recording.png" width="340" alt="录制时的面板：上半截是海上的月光，下面是时长和网页、麦克风两路音量" />
+  <img src="docs/screenshots/schedule.png" width="340" alt="用时分滚轮预约 22:00 开始录制" />
 </p>
 
 <details>
 <summary>查看录音库和麦克风设置</summary>
 
 <p align="center">
-  <img src="docs/screenshots/library.png" width="600" alt="录音库中的示例录音，可定位文件、重新保存或清理备份" />
+  <img src="docs/screenshots/library.png" width="600" alt="录音库：每场一行，左边是这一场的月光，点月亮播放" />
 </p>
 <p align="center">
   <img src="docs/screenshots/settings.png" width="600" alt="麦克风设置，可选择输入设备、自动调节音量和试录 10 秒" />
@@ -50,7 +50,7 @@
 
 ## 录好的文件
 
-停止后自动保存到浏览器默认下载目录下的 `dukang/` 子文件夹，命名格式为 `站点名-年-月-日-时分-编号.m4a`（如 `bilibili-2026-12-08-2015-c3d4.m4a`；原孤星城/杜康坊房间沿用 `杜康坊-` 前缀）。
+停止后自动保存到浏览器默认下载目录下的 `拾音/` 子文件夹（2.6.3 及更早安装的沿用 `dukang/`），命名格式为 `站点名-年-月-日-时分-编号.m4a`（如 `bilibili-2026-12-08-2015-c3d4.m4a`；原孤星城/杜康坊房间沿用 `杜康坊-` 前缀）。
 
 - **格式**：AAC 编码的 M4A（128 kbps，约 60 MB/小时），Windows 与 macOS 双击即播、进度条可拖动，可直接上传给任意转写工具。
 - **回退**：极老的浏览器不支持 AAC 录音时自动退回 WebM/Opus（192 kbps）；需要 MP3 可用 [VLC](https://www.videolan.org/vlc/) 或 `ffmpeg -i 录音.m4a 录音.mp3` 转换。

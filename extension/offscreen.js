@@ -46,6 +46,9 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
         case 'status':
           data = { ...engine.state(), exporting: exportingIds() };
           break;
+        case 'light':
+          data = engine.light(message.from);
+          break;
         case 'start':
           data = await engine.start(message);
           break;
