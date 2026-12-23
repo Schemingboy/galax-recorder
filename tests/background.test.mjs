@@ -6,6 +6,7 @@ import { webcrypto } from 'node:crypto';
 import { isRoomUrl, isCapturableUrl, siteLabel, sourceOrigin } from '../extension/sites.js';
 import { SILENCE_OPTIONS, normalizeSilenceMinutes } from '../extension/silence.js';
 import { abandonedPatch } from '../extension/store.js';
+import { t, trMsg } from '../extension/i18n.js';
 
 const source = (
   await fs.readFile(new URL('../extension/background.js', import.meta.url), 'utf8')
@@ -230,6 +231,8 @@ function harness({
       SILENCE_OPTIONS,
       normalizeSilenceMinutes,
       abandonedPatch,
+      t,
+      trMsg,
     });
   const request = (type, values = {}, page = 'popup.html') =>
     new Promise((resolve) =>

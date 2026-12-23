@@ -8,6 +8,8 @@ import {
   localDate,
   friendlyIssue,
 } from './ui.js';
+import { t, locale, trMsg, localizeDocument } from './i18n.js';
+localizeDocument();
 import { verifySavedFile } from './verify-file.js';
 import { LIGHT_POINTS, unpackLight, sky } from './light.js';
 import { createCamera } from './moon.js';
@@ -131,9 +133,10 @@ const midnight = (value) => new Date(value).setHours(0, 0, 0, 0);
 function when(value) {
   const date = new Date(value),
     days = Math.round((midnight(Date.now()) - midnight(value)) / DAY),
-    part = (options) => date.toLocaleString('zh-CN', options),
+    part = (options) => date.toLocaleString(locale(), options),
     time = part({ hour: '2-digit', minute: '2-digit', hour12: false });
-  if (days === 0 || days === 1) return (days ? '昨天 ' : '今天 ') + time;
+  if (days === 0 || days === 1)
+    return (days ? t('昨天 ', 'Yesterday ') : t('今天 ', 'Today ')) + time;
   const year = date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' };
   return [part({ ...year, month: 'long', day: 'numeric' }), part({ weekday: 'short' }), time].join(
     ' ',
@@ -146,7 +149,7 @@ const matches = (session, words) => {
     session.name,
     localDate(session.startedAt),
     when(session.startedAt),
-    new Date(session.startedAt).toLocaleDateString('zh-CN', { month: 'long', day: 'numeric' }),
+    new Date(session.startedAt).toLocaleDateString(locale(), { month: 'long', day: 'numeric' }),
   ]
     .join(' ')
     .toLowerCase();
@@ -165,7 +168,10 @@ function markPlaying() {
       sounding = mine && !!playUrl && !$('audio').paused;
     row.toggleAttribute('data-playing', mine);
     row.toggleAttribute('data-sounding', sounding);
-    key.setAttribute('aria-label', (sounding ? '暂停 ' : '播放 ') + key.dataset.name);
+    key.setAttribute(
+      'aria-label',
+      (sounding ? t('暂停 ', 'Pause ') : t('播放 ', 'Play ')) + key.dataset.name,
+    );
   }
 }
 for (const event of ['play', 'pause', 'ended']) $('audio').addEventListener(event, markPlaying);
@@ -190,7 +196,7 @@ function play(session) {
   if (cardNotes.get(playing)?.info) cardNotes.delete(playing);
   stopPlaying();
   playing = session.id;
-  cardNotes.set(session.id, { text: '正在打开', info: true });
+  cardNotes.set(session.id, { text: t('正在打开', 'Opening'), info: true });
   refresh();
   const failed = (text) => {
     cardNotes.set(session.id, { text, act: 'show' });
@@ -199,9 +205,12 @@ function play(session) {
   };
   reader = new Worker('play-worker.js', { type: 'module' });
   reader.postMessage(session.id);
-  reader.onerror = () => failed('没能打开这场录音，请打开文件夹播放');
+  reader.onerror = () =>
+    failed(
+      t('没能打开这场录音，请打开文件夹播放', 'Could not play here. Open the folder instead.'),
+    );
   reader.onmessage = ({ data }) => {
-    if (data.error) return failed(data.error);
+    if (data.error) return failed(trMsg(data.error));
     reader.terminate();
     reader = null;
     cardNotes.delete(session.id);
@@ -221,7 +230,7 @@ $('player-close').addEventListener('click', () => {
   if (id) focusAction(id, 'play');
 });
 $('search').addEventListener('input', () => refresh());
-const titleOf = (session) => session.title || '网页录音';
+const titleOf = (session) => session.title || t('网页录音', 'Tab recording');
 const SVG = 'http://www.w3.org/2000/svg';
 function glyph(path) {
   const svg = document.createElementNS(SVG, 'svg'),
@@ -264,18 +273,21 @@ function describe(session) {
     silent = !active && !session.bytes && session.state === 'failed',
     saving = ['preparing', 'downloading'].includes(session.exportState),
     local = cardNotes.get(session.id);
-  let state = canceled ? '保存已取消' : statusLabel(session),
+  let state = canceled ? t('保存已取消', 'Save canceled') : statusLabel(session),
     issue = friendlyIssue(
       (!canceled && session.exportError) ||
         [session.issue, session.exportNote].filter(Boolean).join('；'),
     );
   if (gone) {
-    state = '文件已不在';
+    state = t('文件已不在', 'File moved');
     issue = '';
   }
   // 已经存好了，就不再说「会自动保存」。
-  if (saved) issue = issue.replace('；已录部分会自动保存', '');
-  if (session.retryAt) issue += '，稍后自动再试';
+  if (saved)
+    issue = issue
+      .replace('；已录部分会自动保存', '')
+      .replace(/; captured audio will be saved automatically/g, '');
+  if (session.retryAt) issue += t('，稍后自动再试', ' Retrying automatically.');
   const actions = [];
   if (session.bytes && !active && !saving) {
     if (saved) actions.push('show');
@@ -304,7 +316,7 @@ function describe(session) {
     issue,
     told,
     busy: local?.info ? local.text : '',
-    state: state === '已保存' ? '' : state,
+    state: state === t('已保存', 'Saved') ? '' : state,
     actions: actions.filter((act) => act !== need),
   };
 }
@@ -326,25 +338,25 @@ function render(items) {
   if (!words.length) for (const session of main) placed.add(session.id);
   $('recordings').replaceChildren(...main.map((session) => rowFor(session)));
   $('older').hidden = !rest.length;
-  $('older').textContent = '更早的 ' + rest.length + ' 场';
+  $('older').textContent = t('更早的 ' + rest.length + ' 场', 'Show ' + rest.length + ' older');
   renderGone(gone);
   markPlaying();
   $('empty').hidden = all.length > 0;
-  $('empty').textContent = total ? '没有找到' : '暂无录音';
+  $('empty').textContent = total ? t('没有找到', 'No matches') : t('暂无录音', 'No recordings');
   restoreAction(focus);
 }
 const spoken = (ms) => {
   const minutes = Math.round(ms / 60_000),
     hours = Math.floor(minutes / 60);
-  if (!minutes) return '不到 1 分钟';
-  return [hours && hours + ' 小时', minutes % 60 && (minutes % 60) + ' 分钟']
+  if (!minutes) return t('不到 1 分钟', 'less than 1 min');
+  return [hours && hours + t(' 小时', ' hr'), minutes % 60 && (minutes % 60) + t(' 分钟', ' min')]
     .filter(Boolean)
     .join(' ');
 };
 function renderGone(gone) {
   const asking = doomed?.key === GONE;
   $('gone').hidden = !gone.length;
-  $('gone-count').textContent = gone.length + ' 场';
+  $('gone-count').textContent = t(gone.length + ' 场', String(gone.length));
   $('gone-head').setAttribute('aria-expanded', String(goneOpen));
   $('gone-body').hidden = !goneOpen;
   const long = asking
@@ -353,11 +365,19 @@ function renderGone(gone) {
         .reduce((n, s) => n + (s.endedAt - s.startedAt || 0), 0)
     : 0;
   $('gone-note').textContent = asking
-    ? '这 ' + doomed.ids.length + ' 场共 ' + spoken(long) + '，只剩这份备份，删掉就找不回来了。'
-    : '录音文件被删掉或移走了，浏览器里还留着备份，能播放，也能重新保存。';
+    ? t(
+        '这 ' + doomed.ids.length + ' 场共 ' + spoken(long) + '，只剩这份备份，删掉就找不回来了。',
+        `Delete ${doomed.ids.length} backup(s) (${spoken(long)})? This cannot be undone.`,
+      )
+    : t(
+        '录音文件被删掉或移走了，浏览器里还留着备份，能播放，也能重新保存。',
+        'These saved files were moved or deleted. Browser backups remain and can be played or saved again.',
+      );
   $('gone-ask').hidden = asking;
   $('gone-keep').hidden = $('gone-delete').hidden = !asking;
-  $('gone-delete').textContent = asking ? '删除 ' + doomed.ids.length + ' 场' : '';
+  $('gone-delete').textContent = asking
+    ? t('删除 ' + doomed.ids.length + ' 场', 'Delete ' + doomed.ids.length)
+    : '';
   $('gone-keep').disabled = $('gone-delete').disabled = pending.has(GONE);
   $('gone-list').replaceChildren(...(goneOpen ? gone.map((s) => rowFor(s, true)) : []));
 }
@@ -397,7 +417,7 @@ $('gone-delete').addEventListener('click', async () => {
     await request('discard', { sessionIds: ids });
     $('notice').hidden = true;
   } catch (error) {
-    $('notice').textContent = error.message;
+    $('notice').textContent = trMsg(error.message);
     $('notice').hidden = false;
   }
   pending.delete(GONE);
@@ -430,8 +450,15 @@ function rowFor(session, folded = false) {
   if (time) time.id = 'time-' + id;
   const date = element('span', null, 'date');
   // 最窄的屏放不下星期，单独包起来好收掉。
-  for (const part of when(session.startedAt).split(/( 周.)/))
-    date.append(element('span', part, part.startsWith(' 周') ? 'week' : null));
+  const weekPattern = /( 周.| (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b)/;
+  for (const part of when(session.startedAt).split(weekPattern))
+    date.append(
+      element(
+        'span',
+        part,
+        part.startsWith(' 周') || /^ (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/.test(part) ? 'week' : null,
+      ),
+    );
   meta.append(date);
   // 右边那一格平时放时长；要用户动手时让给动作。
   if (time && now.need) meta.append(time);
@@ -445,18 +472,20 @@ function rowFor(session, folded = false) {
   row.append(skyOf(session), title, meta);
   if (time && !now.need) row.append(time);
   const act = {
-    show: () => button('show', '打开文件夹', () => operate('show', id), working),
+    show: () => button('show', t('打开文件夹', 'Open folder'), () => operate('show', id), working),
     save: () =>
       button(
         'save',
-        ['interrupted', 'complete'].includes(session.exportState) ? '重新保存' : '保存',
+        ['interrupted', 'complete'].includes(session.exportState)
+          ? t('重新保存', 'Save again')
+          : t('保存', 'Save'),
         () => operate('export', id),
         working,
       ),
     clean: () =>
       button(
         'clean',
-        '清理备份',
+        t('清理备份', 'Clean backup'),
         async () => {
           selectedId = cleanupId = id;
           proof = confirmId = null;
@@ -468,7 +497,7 @@ function rowFor(session, folded = false) {
     discard: () =>
       button(
         'discard',
-        '删除',
+        t('删除', 'Delete'),
         async () => {
           doomed = { key: id, ids: [id] };
           await refresh();
@@ -477,7 +506,7 @@ function rowFor(session, folded = false) {
         working,
       ),
     check: () => {
-      const node = button('check', '检查', () => toggle(id));
+      const node = button('check', t('检查', 'Check'), () => toggle(id));
       node.setAttribute('aria-expanded', String(open));
       node.setAttribute('aria-controls', more.id);
       return node;
@@ -496,17 +525,19 @@ function rowFor(session, folded = false) {
   }
   if (now.silent) {
     more.append(
-      element('p', '本次没有可找回的录音'),
+      element('p', t('本次没有可找回的录音', 'No recoverable audio in this session.')),
       element(
         'p',
-        session.microphone ? '检查网页和麦克风声音，再试录。' : '确认网页有声音，再试录。',
+        session.microphone
+          ? t('检查网页和麦克风声音，再试录。', 'Check tab and microphone sound, then try again.')
+          : t('确认网页有声音，再试录。', 'Make sure the tab is playing audio, then try again.'),
       ),
     );
     if (now.issue) more.append(element('p', now.issue));
     if (session.microphone)
       more.append(
         utility(
-          button('settings', '设置', () => operate('open-microphone', id)),
+          button('settings', t('设置', 'Settings'), () => operate('open-microphone', id)),
           ...(doomed?.key === id ? [] : [act.discard()]),
         ),
       );
@@ -514,12 +545,15 @@ function rowFor(session, folded = false) {
     if (doomed?.key === id) more.append(discardStep(id, now, working));
   } else {
     const facts = element('p', null, 'facts');
-    if (now.saved && !now.state) facts.append(element('span', '已保存'));
+    if (now.saved && !now.state) facts.append(element('span', t('已保存', 'Saved')));
     facts.append(element('span', size(session.exportBytes || session.bytes)));
     if (session.state !== 'legacy')
-      facts.append(element('span', session.microphone ? '网页 + 麦克风' : '网页'));
-    if (session.scheduledAt) facts.append(element('span', '定时开始'));
-    if (session.stopReason === 'silence-timeout') facts.append(element('span', '无声停止'));
+      facts.append(
+        element('span', session.microphone ? t('网页 + 麦克风', 'Tab + Mic') : t('网页', 'Tab')),
+      );
+    if (session.scheduledAt) facts.append(element('span', t('定时开始', 'Scheduled')));
+    if (session.stopReason === 'silence-timeout')
+      facts.append(element('span', t('无声停止', 'Silence stop')));
     more.append(facts);
     if (session.name) more.append(element('p', session.name, 'filename'));
     if (doomed?.key === id) more.append(discardStep(id, now, working));
@@ -536,14 +570,22 @@ function utility(...nodes) {
 }
 function discardStep(id, now, working) {
   const step = element('div', null, 'cleanup'),
-    remove = button('remove', '删除', () => operate('discard', id), working);
+    remove = button('remove', t('删除', 'Delete'), () => operate('discard', id), working);
   remove.classList.add('danger');
   step.append(
-    element('p', now.silent ? '删掉这条记录？' : '只剩这份备份，删掉就找不回来了。'),
+    element(
+      'p',
+      now.silent
+        ? t('删掉这条记录？', 'Delete this entry?')
+        : t(
+            '只剩这份备份，删掉就找不回来了。',
+            'Only this backup remains. Deleting cannot be undone.',
+          ),
+    ),
     utility(
       button(
         'spare',
-        '不删',
+        t('不删', 'Keep'),
         async () => {
           doomed = null;
           await refresh();
@@ -561,26 +603,39 @@ function cleanupStep(id, now, working) {
   const step = element('div', null, 'cleanup');
   if (now.told) step.append(element('p', now.told, 'issue'));
   if (confirmId === id) {
-    const clean = button('confirm', '清理', () => operate('clean', id), working);
+    const clean = button('confirm', t('清理', 'Clean'), () => operate('clean', id), working);
     clean.classList.add('danger');
     step.append(
-      element('p', '核对一致。清理备份后，这条会从录音库移走，录音文件仍保留。'),
-      utility(button('keep', '保留', closeCleanup, working), clean),
+      element(
+        'p',
+        t(
+          '核对一致。清理备份后，这条会从录音库移走，录音文件仍保留。',
+          'File verified. Cleaning removes this entry from the Library; the saved file stays.',
+        ),
+      ),
+      utility(button('keep', t('保留', 'Keep'), closeCleanup, working), clean),
     );
   } else
     step.append(
-      element('p', now.busy || '选中已保存的录音文件，核对一致后清理备份。'),
+      element(
+        'p',
+        now.busy ||
+          t(
+            '选中已保存的录音文件，核对一致后清理备份。',
+            'Choose the saved audio file to verify before cleaning.',
+          ),
+      ),
       utility(
         button(
           'pick',
-          '选择',
+          t('选择', 'Choose file'),
           () => {
             $('saved-file').value = '';
             $('saved-file').click();
           },
           working,
         ),
-        button('cancel', '取消', closeCleanup, working),
+        button('cancel', t('取消', 'Cancel'), closeCleanup, working),
       ),
     );
   return step;
@@ -617,9 +672,9 @@ async function load() {
     }
   } catch (error) {
     offline = true;
-    $('notice').textContent = error.message;
+    $('notice').textContent = trMsg(error.message);
     $('notice').hidden = false;
-    $('empty').textContent = '暂未读取';
+    $('empty').textContent = t('暂未读取', 'Unavailable');
   }
 }
 async function operate(type, sessionId) {
@@ -642,7 +697,10 @@ async function operate(type, sessionId) {
     await request(type, { sessionId, ...(type === 'clean' ? { proof } : {}) });
   } catch (error) {
     // 文件找不到了，接下来要做的就是重新保存。
-    cardNotes.set(sessionId, { text: error.message, ...(type === 'show' ? { act: 'save' } : {}) });
+    cardNotes.set(sessionId, {
+      text: trMsg(error.message),
+      ...(type === 'show' ? { act: 'save' } : {}),
+    });
   } finally {
     if (type === 'clean') confirmId = null;
     if (type === 'discard') doomed = null;
@@ -666,7 +724,7 @@ $('saved-file').addEventListener('change', async () => {
     file = $('saved-file').files[0];
   if (!id || !file) return;
   pending.add(id);
-  cardNotes.set(id, { text: '核对文件中', info: true });
+  cardNotes.set(id, { text: t('核对文件中', 'Verifying file'), info: true });
   await refresh();
   try {
     const verified = await verifySavedFile(id, file);
@@ -678,7 +736,7 @@ $('saved-file').addEventListener('change', async () => {
   } catch (error) {
     if (selectedId !== id) return;
     proof = null;
-    cardNotes.set(id, { text: error.message });
+    cardNotes.set(id, { text: trMsg(error.message) });
   } finally {
     if (cardNotes.get(id)?.info) cardNotes.delete(id);
     pending.delete(id);

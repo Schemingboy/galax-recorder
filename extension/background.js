@@ -9,6 +9,7 @@ import {
 } from './store.js';
 import { isRoomUrl as roomUrl, isCapturableUrl, siteLabel, sourceOrigin } from './sites.js';
 import { SILENCE_OPTIONS, normalizeSilenceMinutes } from './silence.js';
+import { t, trMsg } from './i18n.js';
 const ROOT = chrome.runtime.getURL('');
 // 与 engine.js 一致：只选钟点时，最远就是明天的同一时刻。
 const MAX_SCHEDULE_MS = 24 * 3600_000;
@@ -152,8 +153,11 @@ async function alertStopped(session) {
     kind: 'stopped',
     sessionId: session.id,
     tabId: session.tabId,
-    title: '录音停了',
-    message: `${at} ${why}，${kept}。点这里接着录。`,
+    title: t('录音停了', 'Recording stopped'),
+    message: t(
+      `${at} ${why}，${kept}。点这里接着录。`,
+      `${at} ${trMsg(why)}, ${session.bytes ? 'captured audio is kept' : 'no audio was captured'}. Click to record again.`,
+    ),
     text: `${at} 录音停了：${why}，${kept}`,
   });
 }
@@ -184,7 +188,15 @@ async function badge(state) {
   // 定时开始已经到点开录：不再需要预约记录。进程丢失的情况留给 checkSchedule 处理。
   if (state?.active && !waiting) chrome.storage.session.remove('schedule').catch(() => {});
   await chrome.action.setBadgeText({
-    text: state?.active ? (waiting ? '待' : state.issue ? '!' : 'REC') : unseen ? '!' : '',
+    text: state?.active
+      ? waiting
+        ? t('待', 'WAIT')
+        : state.issue
+          ? '!'
+          : 'REC'
+      : unseen
+        ? '!'
+        : '',
   });
   await chrome.action.setBadgeBackgroundColor({
     color: waiting ? '#5f6b62' : state?.issue ? '#92601d' : '#af352b',
@@ -366,8 +378,11 @@ async function afterFailure(session) {
   await raiseAlert({
     kind: 'save',
     sessionId: session.id,
-    title: '录音还没存成文件',
-    message: `${session.name} 试了几次都没存进下载文件夹，备份还在。点这里打开录音库。`,
+    title: t('录音还没存成文件', 'Recording not saved yet'),
+    message: t(
+      `${session.name} 试了几次都没存进下载文件夹，备份还在。点这里打开录音库。`,
+      `${session.name} could not be saved to Downloads after several tries. Backup is safe in the Library.`,
+    ),
     text: '录音还没存成文件，备份还在，可到录音库重新保存',
   });
 }

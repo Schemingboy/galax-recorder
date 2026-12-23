@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "拾音",
+  "name": "__MSG_name__",
   "version": "2.7.0",
-  "description": "网页录音：一键录下当前网页的声音，可加入自己的麦克风。本地保存，中断后可找回。",
+  "description": "__MSG_description__",
+  "default_locale": "zh_CN",
   "minimum_chrome_version": "116",
   "permissions": [
     "activeTab",
@@ -28,7 +29,7 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "拾音",
+    "default_title": "__MSG_name__",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png"

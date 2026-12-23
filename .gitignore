@@ -49,6 +49,7 @@
 !/extension/recorder.js
 !/extension/verify-file.js
 !/extension/ui.js
+!/extension/i18n.js
 !/extension/microphone.js
 !/extension/microphone.html
 !/extension/microphone.css
@@ -56,6 +57,14 @@
 !/extension/sites.js
 !/extension/silence.js
 !/extension/wheel.js
+!/extension/_locales/
+/extension/_locales/*
+!/extension/_locales/zh_CN/
+/extension/_locales/zh_CN/*
+!/extension/_locales/zh_CN/messages.json
+!/extension/_locales/en/
+/extension/_locales/en/*
+!/extension/_locales/en/messages.json
 !/extension/fonts/
 /extension/fonts/*
 !/extension/fonts/Allo.woff2

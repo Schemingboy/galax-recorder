@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>录音库 · 拾音</title>
+    <title data-i18n="Library · Shiyin">录音库 · 拾音</title>
     <link rel="stylesheet" href="popup.css" />
     <link rel="stylesheet" href="recorder.css" />
   </head>
@@ -11,7 +11,7 @@
     <main>
       <header>
         <img src="icons/source.svg" alt="" />
-        <h1>录音库</h1>
+        <h1 data-i18n="Library">录音库</h1>
         <div class="utility">
           <button id="refresh">
             <svg
@@ -24,7 +24,7 @@
               stroke-width="1.75"
             >
               <path d="M20 11a8 8 0 1 0-2.1 6.5M20 5v6h-6" /></svg
-            >刷新</button
+            ><span data-i18n="Refresh">刷新</span></button
           ><button id="settings">
             <svg
               viewBox="0 0 24 24"
@@ -38,32 +38,46 @@
               <path
                 d="M3 7h9m6 0h3M3 17h3m6 0h9M18 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0M12 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0"
               /></svg
-            >设置
+            ><span data-i18n="Settings">设置</span>
           </button>
         </div>
       </header>
       <p id="notice" class="notice" role="status" hidden></p>
-      <p id="empty" class="empty" role="status">读取中</p>
+      <p id="empty" class="empty" role="status" data-i18n="Loading">读取中</p>
       <input
         id="search"
         type="search"
         placeholder="搜标题或日期"
+        data-i18n-placeholder="Search title or date"
         aria-label="搜索录音"
+        data-i18n-aria="Search recordings"
         autocomplete="off"
         hidden
       />
-      <div id="recordings" class="list" aria-label="本地录音"></div>
+      <div
+        id="recordings"
+        class="list"
+        aria-label="本地录音"
+        data-i18n-aria="Local recordings"
+      ></div>
       <button id="older" class="fold" hidden></button>
-      <section id="gone" class="list" aria-label="文件已不在原处的录音" hidden>
+      <section
+        id="gone"
+        class="list"
+        aria-label="文件已不在原处的录音"
+        data-i18n-aria="Moved or deleted files"
+        hidden
+      >
         <button id="gone-head" class="fold" aria-expanded="false" aria-controls="gone-body">
-          <span>文件已不在原处</span><span id="gone-count"></span>
+          <span data-i18n="Moved or deleted files">文件已不在原处</span
+          ><span id="gone-count"></span>
         </button>
         <div id="gone-body" hidden>
           <div id="gone-tip">
             <p id="gone-note"></p>
             <div class="utility">
-              <button id="gone-ask">全部删除</button>
-              <button id="gone-keep" hidden>不删</button>
+              <button id="gone-ask" data-i18n="Delete all">全部删除</button>
+              <button id="gone-keep" data-i18n="Keep" hidden>不删</button>
               <button id="gone-delete" class="danger" hidden></button>
             </div>
           </div>
@@ -75,11 +89,12 @@
         type="file"
         accept=".m4a,.webm"
         aria-label="选择已保存的录音文件"
+        data-i18n-aria="Choose saved audio file"
         hidden
       />
-      <section id="player" aria-label="播放" hidden>
+      <section id="player" aria-label="播放" data-i18n-aria="Player" hidden>
         <p id="player-title"></p>
-        <button id="player-close" aria-label="关闭播放">
+        <button id="player-close" aria-label="关闭播放" data-i18n-aria="Close player">
           <svg
             viewBox="0 0 24 24"
             fill="none"

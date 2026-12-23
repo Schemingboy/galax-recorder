@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>设置 · 拾音</title>
+    <title data-i18n="Settings · Shiyin">设置 · 拾音</title>
     <link rel="stylesheet" href="popup.css" />
     <link rel="stylesheet" href="recorder.css" />
     <link rel="stylesheet" href="microphone.css" />
@@ -12,7 +12,7 @@
     <main>
       <header>
         <img src="icons/source.svg" alt="" />
-        <h1>设置</h1>
+        <h1 data-i18n="Settings">设置</h1>
         <div class="utility">
           <button id="library">
             <svg
@@ -27,7 +27,7 @@
               <path
                 d="M3 7V6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 9h18"
               /></svg
-            >录音库
+            ><span data-i18n="Library">录音库</span>
           </button>
         </div>
       </header>
@@ -44,35 +44,52 @@
               stroke-width="1.75"
             >
               <path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 1 1-6 0ZM5 11v1a7 7 0 1 0 14 0v-1M12 19v3" /></svg
-            >麦克风
+            ><span data-i18n="Microphone">麦克风</span>
           </h2>
-          <p id="status" role="status">读取权限</p>
+          <p id="status" role="status" data-i18n="Checking access">读取权限</p>
         </div>
         <div class="field device-field">
-          <label id="device-label" for="device">输入设备</label>
+          <label id="device-label" for="device" data-i18n="Input device">输入设备</label>
           <select id="device" disabled>
-            <option value="__choose__">请选择麦克风</option>
+            <option value="__choose__" data-i18n="Select a microphone">请选择麦克风</option>
           </select>
         </div>
         <label class="field row gain-option"
-          >自动调节音量<input id="auto-gain" type="checkbox" role="switch" checked disabled
+          ><span data-i18n="Auto gain control">自动调节音量</span
+          ><input id="auto-gain" type="checkbox" role="switch" checked disabled
         /></label>
         <div id="preview-section" class="field preview" hidden>
           <div class="preview-row">
-            <div class="utility"><button id="preview" disabled>试录 10 秒</button></div>
+            <div class="utility">
+              <button id="preview" disabled data-i18n="Test 10s">试录 10 秒</button>
+            </div>
             <meter
               id="preview-level"
               min="-100"
               max="0"
               value="-100"
               aria-label="试录麦克风电平"
+              data-i18n-aria="Test microphone level"
             ></meter
-            ><span id="preview-time" role="timer" aria-label="试录时长" hidden>00:00</span>
+            ><span
+              id="preview-time"
+              role="timer"
+              aria-label="试录时长"
+              data-i18n-aria="Test duration"
+              hidden
+              >00:00</span
+            >
           </div>
           <p id="preview-status" role="status"></p>
-          <audio id="playback" aria-label="回听麦克风试录" controls hidden></audio>
+          <audio
+            id="playback"
+            aria-label="回听麦克风试录"
+            data-i18n-aria="Microphone test playback"
+            controls
+            hidden
+          ></audio>
           <details id="processing-details" hidden>
-            <summary>声音处理详情</summary>
+            <summary data-i18n="Audio processing details">声音处理详情</summary>
             <p id="actual" hidden></p>
             <p id="processing" hidden></p>
           </details>
@@ -80,8 +97,10 @@
       </section>
       <p id="notice" class="notice" role="status" hidden></p>
       <div class="utility settings-actions">
-        <button id="authorize" class="primary-action" disabled>允许使用麦克风</button>
-        <button id="disable" disabled>关闭麦克风</button>
+        <button id="authorize" class="primary-action" disabled data-i18n="Allow microphone">
+          允许使用麦克风
+        </button>
+        <button id="disable" disabled data-i18n="Turn off microphone">关闭麦克风</button>
       </div>
     </main>
     <script type="module" src="microphone-settings.js"></script>
