@@ -24,8 +24,8 @@ function parse(file) {
   for (const line of read(file).split('\n')) {
     let m;
     if (line.startsWith('# ') || !line.trim()) continue;
-    if ((m = line.match(/^## (v[\d.]+) · (\d{4}-\d{2}-\d{2})$/))) {
-      releases.push((release = { version: m[1], date: m[2], summary: [], sections: [] }));
+    if ((m = line.match(/^## (v[\d.]+) · (\d{4}-\d{2}-\d{2})(（未公开发布）)?$/))) {
+      releases.push((release = { version: m[1], date: m[2], note: m[3] ?? '', summary: [], sections: [] }));
       section = null;
     } else if (line.startsWith('## ')) fail(`${file}：版本标题格式应为「## vX.Y.Z · YYYY-MM-DD」：${line}`);
     else if (line.startsWith('### '))
@@ -67,7 +67,7 @@ function changelogPage(lang, log) {
   const assets = `${t.up}assets`;
   const body = log.releases
     .map(
-      (r) => `      <h2 id="${r.version}">${r.version}<time datetime="${r.date}">${r.date}</time></h2>
+      (r) => `      <h2 id="${r.version}">${r.version}<time datetime="${r.date}">${r.date}${r.note}</time></h2>
 ${r.summary.map((p) => `      <p>${inline(p)}</p>`).join('\n')}
 ${r.sections
   .map((s) =>

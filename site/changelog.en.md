@@ -1,6 +1,6 @@
 # Changelog
 
-Recent versions only. The [Chinese changelog](https://github.com/Schemingboy/galax-recorder/blob/main/CHANGELOG.md) is complete and covers every release since v2.2.0.
+Recent versions only. The [Chinese changelog](https://github.com/Schemingboy/galax-recorder/blob/main/CHANGELOG.md) is complete, including the early versions that were never released publicly.
 
 ## v2.7.0 · 2026-12-23
 
