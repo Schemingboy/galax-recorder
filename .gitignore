@@ -23,6 +23,7 @@
 !/tests/assets.test.mjs
 !/tests/mp4.test.mjs
 !/tests/exporter.test.mjs
+!/tests/site.test.mjs
 !/tests/browser-ui.mjs
 !/tests/browser-helpers.mjs
 !/extension/
@@ -92,6 +93,42 @@
 /scripts/*
 !/scripts/verify-structure.ps1
 !/scripts/package-extension.py
+!/scripts/build-site.mjs
+
+# 产品页（纯静态，逐个放行）
+!/site/
+/site/*
+!/site/index.html
+!/site/changelog.html
+!/site/changelog.en.md
+!/site/en/
+/site/en/*
+!/site/en/index.html
+!/site/en/changelog.html
+!/site/assets/
+/site/assets/*
+!/site/assets/site.css
+!/site/assets/site.js
+!/site/assets/sea.js
+!/site/assets/icon.svg
+!/site/assets/og-zh.jpg
+!/site/assets/og-en.jpg
+!/site/assets/film/
+/site/assets/film/*
+!/site/assets/film/zh.mp4
+!/site/assets/film/zh.jpg
+!/site/assets/film/en.mp4
+!/site/assets/film/en.jpg
+!/site/assets/shots/
+/site/assets/shots/*
+!/site/assets/shots/zh-recording.webp
+!/site/assets/shots/zh-saved.webp
+!/site/assets/shots/zh-schedule.webp
+!/site/assets/shots/zh-library.webp
+!/site/assets/shots/en-recording.webp
+!/site/assets/shots/en-saved.webp
+!/site/assets/shots/en-schedule.webp
+!/site/assets/shots/en-library.webp
 
 # Local-only private notes, backups, verification diaries, and agent overrides
 .local/
