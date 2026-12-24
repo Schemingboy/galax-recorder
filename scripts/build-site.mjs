@@ -56,7 +56,7 @@ const LANG = {
   },
   en: {
     html: 'en', source: 'site/changelog.en.md', dir: 'site/en', up: '../', title: 'Changelog · Shiyin', heading: 'Changelog',
-    brand: 'Shiyin', back: 'Back to the product page', other: ['../changelog.html', '中文（完整版）'], fixed: 'Fixed',
+    brand: 'Shiyin', back: 'Product page', other: ['../changelog.html', '中文'], fixed: 'Fixed',
     all: 'Read the changelog', faults: 'Bugs that happened, and the release that fixed them', more: (n) => `Show ${n} older`,
     latest: 'Latest three releases', by: 'Shiyin by <a href="https://zgragon.pages.dev/">Gragon</a>',
   },
