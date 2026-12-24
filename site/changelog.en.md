@@ -8,15 +8,15 @@ You can now see each session as moonlight on the sea, and the interface is avail
 
 ### New
 
-- A moonlit sea in the panel while recording: the louder the audio, the wider the light. If your graphics card can't draw it, level meters are shown instead.
+- The panel shows a moonlit sea while recording. The louder the audio, the wider the light. If your graphics card can't draw it, level meters are shown instead.
 - After you stop, the panel shows "Saved" with a button to open the folder.
-- Play recordings directly from the library; search appears once you have four.
-- English interface, chosen by your browser language.
+- You can play recordings from the library. Search appears once you have four.
+- The interface is available in English and follows your browser language.
 
 ### Changed
 
-- One row per recording in the library. Entries whose files you deleted or moved are collapsed and can be removed after a confirmation.
-- New installs save to `Downloads/拾音/`; existing installs keep `dukang/`.
+- The library shows one row per recording. It collapses entries whose files you deleted or moved, and you can remove them after a confirmation.
+- New installs save to `Downloads/拾音/`. Existing installs keep `dukang/`.
 
 ### Fixed
 
@@ -24,8 +24,8 @@ You can now see each session as moonlight on the sea, and the interface is avail
 
 ### Where to get it
 
-- December 2026: published on Edge Add-ons. The store build drops the `scripting` permission, which only served to clean up after v1.
-- Chrome users can install the same store package from Crx搜搜 (crxsoso.com), a third-party site. Shiyin is not on the Chrome Web Store.
+- Shiyin was published on Edge Add-ons in December 2026. The store build drops the `scripting` permission, which was only used to clean up after v1.
+- Chrome users can install the same store package from Crx搜搜, a third-party site at crxsoso.com. Shiyin is not on the Chrome Web Store.
 
 ### Before you update
 
@@ -53,7 +53,7 @@ Long recordings survive small disk or encoder errors, and you get a notification
 
 ### New
 
-- A system notification when a recording stops unexpectedly; click it to resume. Adds the Notifications permission.
+- You get a system notification when a recording stops unexpectedly. Click it to resume. This adds the Notifications permission.
 - Backups are removed automatically 7 days after saving, only if the saved file is still where it was.
 
 ### Fixed

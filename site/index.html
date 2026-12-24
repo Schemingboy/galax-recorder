@@ -38,7 +38,6 @@
         </nav>
         <p class="name" role="img" aria-label="拾音"><span aria-hidden="true">拾</span><span aria-hidden="true">音</span></p>
         <div class="sea-tools" data-sea-tools hidden>
-          <p>这片海和扩展录音时画的是同一段代码；这里的声音是模拟的。</p>
           <label>开录钟点
             <select data-hour>
               <option value="6">清晨</option>
@@ -54,13 +53,13 @@
 
       <div class="pitch wrap">
         <h1>拾取网页的声音</h1>
-        <p class="lead">一个浏览器扩展。点一下「录制」，当前网页正在播放的声音会录成音频文件，存在你自己的电脑上。网课、线上会议、读书会、直播都能录。免费，开源，不用注册。</p>
+        <p class="lead">这是一个浏览器扩展。点一下「录制」，当前网页正在播放的声音会录成音频文件，存在你自己的电脑上。网课、线上会议、读书会、直播都能录。免费，开源，不用注册。</p>
         <div class="install" data-install>
           <a class="btn primary" data-for="edge" href="https://microsoftedge.microsoft.com/addons/detail/haelkocjkbkemjaaibceidkmmiackfcp">从 Edge 商店安装<small>微软官方商店，自动更新</small></a>
-          <a class="btn" data-for="chrome" href="https://www.crxsoso.com/addon/detail/haelkocjkbkemjaaibceidkmmiackfcp">Chrome：从 Crx搜搜安装<small>第三方网站，同一个商店包</small></a>
+          <a class="btn" data-for="chrome" href="https://www.crxsoso.com/addon/detail/haelkocjkbkemjaaibceidkmmiackfcp">Chrome 从 Crx搜搜安装<small>第三方网站，同一个商店包</small></a>
           <a class="btn" data-for="zip" href="https://github.com/Schemingboy/galax-recorder/releases">下载安装包<small>GitHub Releases，手动加载</small></a>
         </div>
-        <p class="note" data-unsupported hidden>拾音需要电脑上的 Chromium 内核浏览器（Chrome、Edge 等，116 及以上）。手机、Firefox 和 Safari 装不了，可以把这页发到电脑上打开。</p>
+        <p class="note" data-unsupported hidden>拾音需要电脑上的 Chromium 内核浏览器，比如 116 及以上版本的 Chrome 和 Edge。手机、Firefox 和 Safari 装不了，可以把这页发到电脑上打开。</p>
         <ul class="answers">
           <li><a href="#does"><b>它替你做什么</b>录下一个标签页的声音，停止后得到能拖进度条的 M4A。</a></li>
           <li><a href="#keep"><b>录音会丢吗，会传走吗</b>边录边存在本机，误关后能找回已写入的部分。代码里没有上传。</a></li>
@@ -73,27 +72,27 @@
       <section id="does" class="wrap split">
         <h2>它替你做什么</h2>
         <div>
-          <p>在正在播放声音的网页上点扩展图标，再点「录制」。停止后，文件自动存进下载文件夹的 <code>拾音/</code>（2.6.3 及更早装过的沿用 <code>dukang/</code>）。一小时大约 60 MB，Windows 和 macOS 自带播放器能打开、能拖进度条。</p>
+          <p>在正在播放声音的网页上点扩展图标，再点「录制」。停止后，文件自动存进下载文件夹的 <code>拾音/</code>。2.6.3 及更早装过的，继续用 <code>dukang/</code>。一小时大约 60 MB，Windows 和 macOS 自带的播放器能打开，也能拖进度条。</p>
           <ul class="ticks">
-            <li>默认边录边听；不想出声可以关掉「本机播放」。</li>
+            <li>默认边录边听。不想出声，可以关掉「本机播放」。</li>
             <li>可以把自己的麦克风一起录进同一个文件。默认关闭，开启前先选设备、试录 10 秒。</li>
-            <li>定时开始：约好 24 小时内的某个时间，到点开始写入。等待期间网页和浏览器要开着。</li>
-            <li>无声停止：听到过声音以后，连续安静 5 到 30 分钟自动停下并保存。默认关闭。</li>
-            <li>录音库：每场一行，可以直接播放，满四场后能按标题、网站名和日期搜索。</li>
+            <li>可以约好 24 小时内的某个时间，到点自动开始录。等待期间网页和浏览器要开着。</li>
+            <li>「无声停止」会在听到过声音以后，连续安静 5 到 30 分钟时自动停下并保存。默认关闭。</li>
+            <li>录音库里每场一行，可以直接播放。满四场后能按标题、网站名和日期搜索。</li>
           </ul>
         </div>
       </section>
 
       <div class="wrap shots">
         <figure><img src="assets/shots/zh-recording.webp" width="688" height="984" alt="录音中的面板：上半部分是海上的月光，下面是时长 00:42:17、无声停止、本机播放和停止按钮" loading="lazy" /><figcaption>录音中。光铺得越宽，声音越大。</figcaption></figure>
-        <figure><img src="assets/shots/zh-saved.webp" width="688" height="872" alt="停止后的面板：时长 01:41:08，写着已保存、录到中断前，有打开文件夹和再录一场两个按钮" loading="lazy" /><figcaption>停下之后，直接告诉你存好了没有。</figcaption></figure>
+        <figure><img src="assets/shots/zh-saved.webp" width="688" height="872" alt="停止后的面板：时长 01:41:08，写着已保存、录到中断前，有打开文件夹和再录一场两个按钮" loading="lazy" /><figcaption>停下之后，面板会写明文件存好了没有。</figcaption></figure>
         <figure><img src="assets/shots/zh-schedule.webp" width="688" height="1088" alt="定时开始的时分滚轮停在 22:00，下面是无声停止、麦克风和本机播放开关" loading="lazy" /><figcaption>定时开始和无声停止。</figcaption></figure>
         <figure class="wide"><img src="assets/shots/zh-library.webp" width="1280" height="1176" alt="录音库：五场录音各占一行，左侧是月光缩略图，右侧是时长" loading="lazy" /><figcaption>录音库。截图里是演示数据。</figcaption></figure>
         <figure class="wide film">
           <video controls preload="none" playsinline poster="assets/film/zh.jpg" width="1280" height="720" aria-label="拾音短片，18 秒，月亮从海上升起">
             <source src="assets/film/zh.mp4" type="video/mp4" />
           </video>
-          <figcaption>18 秒短片，有声音，点了才播。</figcaption>
+          <figcaption>18 秒短片，有声音，点击才会播放。</figcaption>
         </figure>
       </div>
 
@@ -119,7 +118,7 @@
             <li>录的是整个标签页发出的声音，网页提示音也会录进去。</li>
             <li>不转文字。M4A 可以交给你自己选的转写工具。</li>
           </ul>
-          <p class="note">浏览器里的备份在保存成功满 7 天、且文件确认还在原处后自动清掉；没存成功、文件移走或改过名的会一直留着。录别人的声音之前，请先征得同意。</p>
+          <p class="note">浏览器里的备份在保存成功满 7 天、且文件确认还在原处后自动清掉。没存成功、文件移走或改过名的会一直留着。录别人的声音之前，请先征得同意。</p>
         </div>
       </section>
 
@@ -131,29 +130,29 @@
             <li><b>浏览器里的备份</b><span>边录边写，扩展自己的存储</span></li>
             <li><b>下载文件夹</b><span><code>拾音/</code> 里的 M4A 文件</span></li>
           </ol>
-          <p>拾音没有账号，没有服务器，代码里没有发送网络请求的语句，也没有统计脚本。要注意两件不归扩展管的事：商店版由浏览器自己向微软查更新；如果你的下载文件夹开着网盘同步，录音文件会被那个软件上传。完整说明见<a href="https://github.com/Schemingboy/galax-recorder/blob/main/docs/PRIVACY.md">隐私政策</a>。</p>
+          <p>拾音没有账号，没有服务器，代码里没有发送网络请求的语句，也没有统计脚本。有两件事不归扩展管。商店版由浏览器自己向微软查更新。如果你的下载文件夹开着网盘同步，那个软件会上传录音文件。完整说明见<a href="https://github.com/Schemingboy/galax-recorder/blob/main/docs/PRIVACY.md">隐私政策</a>。</p>
 
           <h3>安装时浏览器会提示的三句话</h3>
-          <p>Edge 159 里，商店版的权限清单对应这三条提示（2026 年 12 月 25 日用浏览器自带接口查得）：</p>
+          <p>2026 年 12 月 25 日，我用 Edge 159 自带的接口查过，商店版的权限清单对应这三条提示：</p>
           <ul class="ticks">
-            <li>「读取并更改在所有网站上的所有数据」：来自采集标签页声音的 <code>tabCapture</code> 权限。这句话听着很重。清单里没有网站访问权限，也没有往网页里塞脚本的声明；你点扩展图标时，浏览器才临时放开当前这一页。</li>
-            <li>「管理下载」：用来把录音存成文件，并确认文件存好了。</li>
-            <li>「显示通知」：只在录音意外停下或几次都存不成时提醒你。</li>
+            <li>「读取并更改在所有网站上的所有数据」来自 <code>tabCapture</code> 权限，它用来采集标签页的声音。权限清单里没有申请访问任何网站，也没有声明往网页里加脚本。你点扩展图标时，浏览器才临时放开当前这一页。</li>
+            <li>「管理下载」用来把录音存成文件，并确认文件存好了。</li>
+            <li>「显示通知」只在录音意外停下或几次都存不成时提醒你。</li>
           </ul>
 
           <h3 id="permissions">商店版的 9 项权限</h3>
           <div class="perms">
-            <details><summary><code>activeTab</code><span>你点图标后，临时能操作当前这一页</span></summary><p>没有它：拿不到录这个标签页的许可，录不了。<a href="https://github.com/Schemingboy/galax-recorder/blob/v2.7.0/extension/background.js#L236-L237">代码</a></p></details>
-            <details><summary><code>tabCapture</code><span>采集标签页发出的声音</span></summary><p>没有它：录不了。<a href="https://github.com/Schemingboy/galax-recorder/blob/v2.7.0/extension/background.js#L237">代码</a></p></details>
-            <details><summary><code>tabs</code><span>读标签页的地址、标题和静音状态</span></summary><p>用来判断这页能不能录、给文件起名、停止后确认还是原来那个网站再恢复静音。没有它：这些判断会缺少依据。<a href="https://github.com/Schemingboy/galax-recorder/blob/v2.7.0/extension/background.js#L208-L220">代码</a></p></details>
-            <details><summary><code>offscreen</code><span>在一个看不见的后台页面里持续录音</span></summary><p>没有它：面板一关录音就没地方跑。<a href="https://github.com/Schemingboy/galax-recorder/blob/v2.7.0/extension/background.js#L70-L83">代码</a></p></details>
-            <details><summary><code>storage</code><span>记住设置</span></summary><p>麦克风、本机播放、无声停止时长、存到哪个子文件夹。没有它：每次都要重设。<a href="https://github.com/Schemingboy/galax-recorder/blob/v2.7.0/extension/background.js#L36-L58">代码</a></p></details>
-            <details><summary><code>unlimitedStorage</code><span>长录音的备份不受存储配额限制</span></summary><p>没有它：录几个小时可能写满配额，备份也更容易被浏览器清掉。<a href="https://github.com/Schemingboy/galax-recorder/blob/v2.7.0/extension/store.js">代码</a></p></details>
-            <details><summary><code>downloads</code><span>保存文件、确认存好、打开所在文件夹</span></summary><p>没有它：录音只能留在浏览器里，出不来。<a href="https://github.com/Schemingboy/galax-recorder/blob/v2.7.0/extension/background.js#L528-L533">代码</a></p></details>
-            <details><summary><code>power</code><span>录音和等待定时开始时，阻止闲置睡眠</span></summary><p>没有它：电脑放着放着睡着了，录音就断了。<a href="https://github.com/Schemingboy/galax-recorder/blob/v2.7.0/extension/background.js#L204-L206">代码</a></p></details>
-            <details><summary><code>notifications</code><span>停录和保存失败时发系统通知</span></summary><p>没有它：录音停了你可能很久才发现。<a href="https://github.com/Schemingboy/galax-recorder/blob/v2.7.0/extension/background.js#L107-L123">代码</a></p></details>
+            <details><summary><code>activeTab</code><span>你点图标后，临时能操作当前这一页</span></summary><p>没有它，拿不到录这个标签页的许可，录不了。<a href="https://github.com/Schemingboy/galax-recorder/blob/v2.7.0/extension/background.js#L236-L237">代码</a></p></details>
+            <details><summary><code>tabCapture</code><span>采集标签页发出的声音</span></summary><p>没有它，录不了。<a href="https://github.com/Schemingboy/galax-recorder/blob/v2.7.0/extension/background.js#L237">代码</a></p></details>
+            <details><summary><code>tabs</code><span>读标签页的地址、标题和静音状态</span></summary><p>用来判断这页能不能录、给文件起名、停止后确认还是原来那个网站再恢复静音。没有它，这些判断会缺少依据。<a href="https://github.com/Schemingboy/galax-recorder/blob/v2.7.0/extension/background.js#L208-L220">代码</a></p></details>
+            <details><summary><code>offscreen</code><span>在一个看不见的后台页面里持续录音</span></summary><p>没有它，面板一关录音就会停。<a href="https://github.com/Schemingboy/galax-recorder/blob/v2.7.0/extension/background.js#L70-L83">代码</a></p></details>
+            <details><summary><code>storage</code><span>记住设置</span></summary><p>麦克风、本机播放、无声停止时长、存到哪个子文件夹。没有它，每次都要重设。<a href="https://github.com/Schemingboy/galax-recorder/blob/v2.7.0/extension/background.js#L36-L58">代码</a></p></details>
+            <details><summary><code>unlimitedStorage</code><span>长录音的备份不受存储配额限制</span></summary><p>没有它，录几个小时可能写满配额，备份也更容易被浏览器清掉。<a href="https://github.com/Schemingboy/galax-recorder/blob/v2.7.0/extension/store.js">代码</a></p></details>
+            <details><summary><code>downloads</code><span>保存文件、确认存好、打开所在文件夹</span></summary><p>没有它，录音只能留在浏览器里，存不成文件。<a href="https://github.com/Schemingboy/galax-recorder/blob/v2.7.0/extension/background.js#L528-L533">代码</a></p></details>
+            <details><summary><code>power</code><span>录音和等待定时开始时，阻止闲置睡眠</span></summary><p>没有它，电脑闲置后会睡眠，录音就断了。<a href="https://github.com/Schemingboy/galax-recorder/blob/v2.7.0/extension/background.js#L204-L206">代码</a></p></details>
+            <details><summary><code>notifications</code><span>停录和保存失败时发系统通知</span></summary><p>没有它，录音停了你可能很久才发现。<a href="https://github.com/Schemingboy/galax-recorder/blob/v2.7.0/extension/background.js#L107-L123">代码</a></p></details>
           </div>
-          <p class="note">权限是安装时一起给的，不能单项关掉；上面的「没有它」是按代码说明用途。GitHub 上的源码和安装包比商店版多一项 <code>scripting</code>，只用来注销 v1 老版本注册过的网页脚本（<a href="https://github.com/Schemingboy/galax-recorder/blob/v2.7.0/extension/background.js#L842-L843">两行代码</a>），提交商店时去掉了。</p>
+          <p class="note">权限是安装时一起给的，不能单项关掉。上面的「没有它」是按代码说明用途。GitHub 上的源码和安装包比商店版多一项 <code>scripting</code>，只用来注销 v1 老版本注册过的网页脚本，一共<a href="https://github.com/Schemingboy/galax-recorder/blob/v2.7.0/extension/background.js#L842-L843">两行代码</a>。提交商店时去掉了。</p>
           <p class="note">麦克风不在这张清单里。打开麦克风时，浏览器会另外问你是否允许。</p>
         </div>
       </section>
@@ -167,13 +166,13 @@
               <li>地址栏打开 <code>edge://extensions</code>，打开「开发人员模式」。</li>
               <li>在拾音那张卡片上找「检查视图」，点「服务工作进程」。录音时这里还会出现 <code>offscreen.html</code>，它是实际录音的页面，也可以点开看。</li>
               <li>切到「网络」面板，回到网页录一段再停止。面板里不应出现任何发往外部网站的请求。</li>
-              <li>想确认面板确实在记录：在同一个开发者工具的「控制台」里输入 <code>fetch('https://example.com',{mode:'no-cors'})</code>，「网络」里应当立刻多出一行。</li>
+              <li>想确认面板确实在记录，就在同一个开发者工具的「控制台」里输入 <code>fetch('https://example.com',{mode:'no-cors'})</code>，「网络」里应当立刻多出一行。</li>
             </ol>
-            <p class="note">以上在 Edge 159 走过。Chrome 的入口相近，按钮名称略有不同。2026 年 12 月 25 日另用脚本监听商店包：录一段并保存的过程中，发出的请求全部指向扩展自己的文件，对外 0 条。</p>
+            <p class="note">以上步骤我在 Edge 159 里走过。Chrome 的入口相近，按钮名称略有不同。2026 年 12 月 25 日，我另外用脚本监听商店包录一段并保存的过程，发出的请求全部指向扩展自己的文件，对外 0 条。</p>
           </article>
           <article>
             <h3>核对安装包是不是原样</h3>
-            <p>在下载文件夹打开 PowerShell，算出文件的指纹（SHA-256），和下面比对：</p>
+            <p>在下载文件夹打开 PowerShell，算出文件的 SHA-256 指纹，和下面比对：</p>
             <pre><code>Get-FileHash .\shiyin-v2.7.0.zip</code></pre>
             <dl class="hashes">
               <dt><a href="https://github.com/Schemingboy/galax-recorder/releases/tag/v2.7.0">GitHub 安装包 v2.7.0</a></dt>
@@ -181,16 +180,16 @@
               <dt><a href="https://edge.microsoft.com/extensionwebstorebase/v1/crx?response=redirect&amp;x=id%3Dhaelkocjkbkemjaaibceidkmmiackfcp%26installsource%3Dondemand%26uc">Edge 商店下发的 crx v2.7.0</a></dt>
               <dd><code>aead5e544cee87caf0b74a87389264774442b79b21195b53bb8d6c6755a645b1</code></dd>
             </dl>
-            <p>Crx搜搜上下载的离线包应当和商店那个指纹一样（2026 年 12 月 25 日核对过一致）。出新版后指纹会变。</p>
+            <p>Crx搜搜上下载的离线包应当和商店那个指纹一样，2026 年 12 月 25 日我核对过，两者一致。出新版后指纹会变。</p>
           </article>
           <article>
             <h3>看源码</h3>
-            <p>全部代码<a href="https://github.com/Schemingboy/galax-recorder/tree/v2.7.0/extension">公开在 GitHub</a>，MIT 许可证，没有打包压缩。解压安装包后，在解压目录运行下面这行，找常见的联网写法，应当一条结果都没有：</p>
+            <p>全部代码<a href="https://github.com/Schemingboy/galax-recorder/tree/v2.7.0/extension">公开在 GitHub</a>，MIT 许可证，没有打包压缩。解压安装包后，在解压目录运行下面这行。它查找常见的联网写法，应当一条结果都没有：</p>
             <pre><code>Select-String -Path .\extension\*.js -Pattern 'fetch\(|XMLHttpRequest|WebSocket|sendBeacon'</code></pre>
           </article>
           <article>
             <h3>商店版和源码差在哪</h3>
-            <p>把 crx 和安装包都解开（<code>tar -xf 文件名</code>），逐个比较代码文件，只有两处不同：<code>manifest.json</code> 少了 <code>scripting</code> 权限、多了微软加的更新地址 <code>update_url</code>；<code>background.js</code> 少了用到这项权限的两行。另外，商店包带微软的签名目录和许可证文件，不带两份说明文档。</p>
+            <p>用 <code>tar -xf 文件名</code> 把 crx 和安装包都解开，逐个比较代码文件，只有两个文件不同。<code>manifest.json</code> 少了 <code>scripting</code> 权限，多了微软加的更新地址 <code>update_url</code>。<code>background.js</code> 少了用到这项权限的两行。另外，商店包带微软的签名目录和许可证文件，不带两份说明文档。</p>
           </article>
         </div>
       </section>
@@ -202,7 +201,7 @@
           <p class="note">最近三版</p>
           <article class="release">
             <h3><a href="changelog.html#v2.7.0">v2.7.0</a><time datetime="2026-12-23">2026-12-23</time></h3>
-            <p>录音时能看见自己这一场的声音：面板上多了一片海上的月光，录音库也更好找了。新增英文界面。</p>
+            <p>录音时，面板上多了一片随声音变化的海上月光。录音库可以搜索和直接播放。新增英文界面。</p>
           </article>
           <article class="release">
             <h3><a href="changelog.html#v2.6.3">v2.6.3</a><time datetime="2026-12-21">2026-12-21</time></h3>
@@ -223,23 +222,27 @@
             <li><b>v2.5.1</b><span>浏览器的临时文件区写不进去时，录音存不成文件。现在直接用备份生成文件，不再受影响。</span></li>
           </ul>
           <details>
-            <summary>展开更早的 15 条</summary>
+            <summary>展开更早的 19 条</summary>
             <ul class="faults">
             <li><b>v2.5.1</b><span>编码器一直起不来时，录音停了却没有任何提示。现在会发通知。</span></li>
             <li><b>v2.5.1</b><span>保存失败后要自己手动重试。现在按间隔自动再试 5 次，都不成才通知。</span></li>
             <li><b>v2.5.0</b><span>编码器停住不动时录音收不了尾。现在超过 10 秒按已经存下的部分收尾。</span></li>
             <li><b>v2.5.0</b><span>磁盘写满时，录音可能一直显示「录制中」。现在打开录音库时自动收尾并保存。</span></li>
-            <li><b>v2.5.0</b><span>个别备份片段损坏会影响整场。现在只跳过那一段，前后音频保住；整理 M4A 失败时按原始格式保存。</span></li>
-            <li><b>v2.5.0</b><span>到点开启麦克风期间点取消没有立即停下；等待中进程重启后网页没有恢复静音；拖动定时滚轮跨整刻钟时跳动。</span></li>
-            <li><b>v2.5.0</b><span>下载刚完成时偶尔误报失败；后台重启后把还在整理的录音误判为中断；浏览器里残留临时成品文件。</span></li>
+            <li><b>v2.5.0</b><span>个别备份片段损坏会影响整场。现在只跳过那一段，前后音频保住。整理 M4A 失败时按原始格式保存。</span></li>
+            <li><b>v2.5.0</b><span>到点开启麦克风期间点取消，没有立即停下。现在会马上停。</span></li>
+            <li><b>v2.5.0</b><span>等待定时开始时录音进程重启，网页没有恢复静音，已修复。</span></li>
+            <li><b>v2.5.0</b><span>拖动定时滚轮跨过整刻钟时会跳动，已修复。</span></li>
+            <li><b>v2.5.0</b><span>下载刚完成时偶尔误报失败，已修复。</span></li>
+            <li><b>v2.5.0</b><span>后台重启后把还在整理的录音误判为中断，已修复。</span></li>
+            <li><b>v2.5.0</b><span>浏览器里会残留临时成品文件，已修复。</span></li>
             <li><b>v2.4.0</b><span>以前的 WebM 文件在 Windows 自带播放器里拖不动进度条。改为 M4A 后可以拖。</span></li>
             <li><b>v2.4.0</b><span>文件名用的是 UTC 时间，北京时间下午录的会显示成早上。现在用电脑本地时间。</span></li>
             <li><b>v2.3.1</b><span>录音库重试下载失败后键盘焦点丢失，已修复。</span></li>
             <li><b>v2.0.0</b><span>v1 写入录音片段时没有排队，停止时也不等最后一段写完，长录音可能缺段。现在按顺序逐段写入，写完才算停止。</span></li>
             <li><b>v2.0.0</b><span>v1 刚开始下载就删掉浏览器里唯一的一份暂存，下载一旦中断，录音就没了。现在确认下载完成，备份也继续保留。</span></li>
             <li><b>v1.3.1</b><span>录音时点「自检」会打断正在录的这一场。现在录制中不能自检。</span></li>
-            <li><b>v1.3</b><span>v1.2 录出来的文件有大小，播放却全是静音：录音接在一个没有被浏览器激活的音频通道上。现在改接网页自己正在用的通道。</span></li>
-            <li><b>v1.2</b><span>v1.1 录完存不出文件：下载功能放在了浏览器不允许下载的后台页面里。现在换到能下载的地方。</span></li>
+            <li><b>v1.3</b><span>v1.2 录出来的文件有大小，播放却全是静音，因为录音接在一个没有被浏览器激活的音频通道上。现在改接网页自己正在用的通道。</span></li>
+            <li><b>v1.2</b><span>v1.1 录完存不出文件，因为下载功能放在了浏览器不允许下载的后台页面里。现在换到能下载的地方。</span></li>
             </ul>
           </details>
           <!-- /build:latest -->
@@ -250,7 +253,7 @@
         <h2>出了问题找谁</h2>
         <div>
           <p>到 <a href="https://github.com/Schemingboy/galax-recorder/issues">GitHub 问题区</a> 提一条，需要一个 GitHub 账号。写上浏览器和版本、拾音版本、在哪类网站上录、发生了什么，修起来会快很多。内容是公开的，不要附录音、私人链接或设备编号。</p>
-          <p>这是个人维护的项目，没有客服，也不承诺回复时间。能看到的是过去的记录：公开版本从 2026 年 12 月 4 日开始，每一版改了什么、修了什么都在<a href="changelog.html">更新记录</a>里。</p>
+          <p>这是个人维护的项目，没有客服，也不承诺回复时间。公开版本从 2026 年 12 月 4 日开始，每一版改了什么、修了什么都在<a href="changelog.html">更新记录</a>里。</p>
         </div>
       </section>
 
@@ -260,11 +263,11 @@
           <ol class="ticks">
             <li>先在录音库里把还要的录音存成文件。</li>
             <li>浏览器扩展管理页里找到拾音，点「删除」。扩展的设置和浏览器里的备份会一起删掉。</li>
-            <li>存出来的录音文件不会跟着删：到下载文件夹的 <code>拾音/</code>（或 <code>dukang/</code>）里删。</li>
+            <li>存出来的录音文件不会跟着删。要到下载文件夹的 <code>拾音/</code> 或 <code>dukang/</code> 里删。</li>
             <li>浏览器的下载记录要单独清。开过网盘同步的，云端那份也要自己删。</li>
           </ol>
           <h3>用安装包手动装</h3>
-          <p>解压到一个固定目录，打开扩展管理页的开发者模式，点「加载已解压的扩展程序」，选里面带 <code>manifest.json</code> 的 <code>extension</code> 文件夹。更新时先停止录音，把新版覆盖到原目录再刷新扩展；换了目录，新扩展就看不到旧备份。从安装包换到商店版也一样，两边的录音库不相通。</p>
+          <p>解压到一个固定目录，打开扩展管理页的开发者模式，点「加载已解压的扩展程序」，选里面带 <code>manifest.json</code> 的 <code>extension</code> 文件夹。更新时先停止录音，把新版覆盖到原目录再刷新扩展。换了目录，新扩展就看不到旧备份。从安装包换到商店版也一样，两边的录音库不相通。</p>
         </div>
       </section>
     </main>
