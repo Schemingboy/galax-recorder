@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Shiyin · Save the audio playing in any tab</title>
+    <meta name="description" content="Save the audio playing in any tab as an M4A file on your own computer. A free, open-source browser extension, available on Edge Add-ons." />
+    <meta name="color-scheme" content="light dark" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Shiyin · Save the audio playing in any tab" />
+    <meta property="og:description" content="Free, open source. Recordings stay on your computer." />
+    <meta property="og:url" content="https://schemingboy.github.io/galax-recorder/en/" />
+    <meta property="og:image" content="https://schemingboy.github.io/galax-recorder/assets/og-en.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="../assets/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../assets/site.css" />
+    <script src="../assets/sea.js" defer></script>
+    <script src="../assets/site.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="hero">
+      <div class="sea" data-sea>
+        <canvas aria-hidden="true"></canvas>
+        <nav class="top" aria-label="On this page">
+          <a class="brand" href="./"><img src="../assets/icon.svg" alt="" width="28" height="28" />Shiyin</a>
+          <span class="links">
+            <a href="#keep">Safety</a>
+            <a href="#data">Privacy</a>
+            <a href="#verify">Verify</a>
+            <a href="#updates">Updates</a>
+            <a href="#help">Help</a>
+            <a href="../" lang="zh-CN">中文</a>
+          </span>
+        </nav>
+        <p class="name" role="img" aria-label="Shiyin"><span aria-hidden="true">Shi</span><span aria-hidden="true">yin</span></p>
+        <div class="sea-tools" data-sea-tools hidden>
+          <label>Start time
+            <select data-hour>
+              <option value="6">Dawn</option>
+              <option value="12">Day</option>
+              <option value="19" selected>Dusk</option>
+              <option value="23">Night</option>
+              <option value="2">Late night</option>
+            </select>
+          </label>
+          <button type="button" data-pause aria-pressed="false">Pause scene</button>
+        </div>
+      </div>
+
+      <div class="pitch wrap">
+        <h1>Save the audio playing in any tab</h1>
+        <p class="lead">Shiyin is a browser extension. Click Record, and it saves whatever the current tab is playing as an audio file on your own computer. It works for online classes, meetings, book clubs and livestreams. It is free and open source, and you don't need an account.</p>
+        <div class="install" data-install>
+          <a class="btn primary" data-for="edge" href="https://microsoftedge.microsoft.com/addons/detail/haelkocjkbkemjaaibceidkmmiackfcp">Get it from Edge Add-ons<small>Microsoft's store, auto-updates</small></a>
+          <a class="btn" data-for="chrome" href="https://www.crxsoso.com/addon/detail/haelkocjkbkemjaaibceidkmmiackfcp">Install on Chrome via Crx搜搜<small>Third-party site, same store package</small></a>
+          <a class="btn" data-for="zip" href="https://github.com/Schemingboy/galax-recorder/releases">Download the ZIP<small>GitHub Releases, load manually</small></a>
+        </div>
+        <p class="note" data-unsupported hidden>Shiyin needs a Chromium browser on a computer, such as Chrome or Edge 116 or later. It does not run on phones, Firefox or Safari.</p>
+        <ul class="answers">
+          <li><a href="#does"><b>What it does</b>Records one tab's audio and gives you a seekable M4A when you stop.</a></li>
+          <li><a href="#keep"><b>Can it lose or leak audio?</b>Audio is saved on your computer as it records, and you can recover what was written. The code uploads nothing.</a></li>
+          <li><a href="#help"><b>Who do I tell?</b>Open a GitHub issue. Every fix is listed in the changelog.</a></li>
+        </ul>
+      </div>
+    </header>
+
+    <main id="main">
+      <section id="does" class="wrap split">
+        <h2>What it does</h2>
+        <div>
+          <p>Click the extension icon on a tab that is playing audio, then Record. When you stop, the file is saved to <code>Downloads/拾音/</code>. Installs from 2.6.3 or earlier keep <code>dukang/</code>. An hour takes about 60 MB. The built-in players on Windows and macOS can play the file and seek in it.</p>
+          <ul class="ticks">
+            <li>You keep hearing the page while recording. Turn Local playback off if you don't want to.</li>
+            <li>You can mix your microphone into the same file. It is off by default. Pick a device and run a 10-second test first.</li>
+            <li>You can schedule a start at any time in the next 24 hours. Keep the browser and the tab open while waiting.</li>
+            <li>Silence stop ends and saves the recording after 5 to 30 quiet minutes, once it has heard sound. It is off by default.</li>
+            <li>The library has one row per session, and you can play each one there. Once you have four, you can search by title, site or date.</li>
+          </ul>
+        </div>
+      </section>
+
+      <div class="wrap shots">
+        <figure><img src="../assets/shots/en-recording.webp" width="688" height="984" alt="Panel while recording: moonlight on the sea above the elapsed time, silence stop, local playback and Stop button" loading="lazy" /><figcaption>Recording. The wider the light, the louder the audio.</figcaption></figure>
+        <figure><img src="../assets/shots/en-saved.webp" width="688" height="872" alt="Panel after stopping, showing that the recording was saved, with buttons to open the folder or record again" loading="lazy" /><figcaption>After stopping, it says whether the file is saved.</figcaption></figure>
+        <figure><img src="../assets/shots/en-schedule.webp" width="688" height="1088" alt="Time wheels for a scheduled start, with silence stop, microphone and local playback switches" loading="lazy" /><figcaption>Scheduled start and silence stop.</figcaption></figure>
+        <figure class="wide"><img src="../assets/shots/en-library.webp" width="1280" height="1176" alt="Library with five recordings, each with a moonlight thumbnail and duration" loading="lazy" /><figcaption>The library, filled with demo data.</figcaption></figure>
+        <figure class="wide film">
+          <video controls preload="none" playsinline poster="../assets/film/en.jpg" width="1280" height="720" aria-label="Shiyin short film, 18 seconds, a moon rising over the sea">
+            <source src="../assets/film/en.mp4" type="video/mp4" />
+          </video>
+          <figcaption>An 18-second film with sound. It plays only when you press play.</figcaption>
+        </figure>
+      </div>
+
+      <section id="keep" class="wrap split">
+        <h2>Can a recording be lost?</h2>
+        <div>
+          <p>While recording, audio is written to the browser's local storage about every 5 seconds. After an accident you can recover <strong>what had already been written</strong>.</p>
+          <table class="cases">
+            <thead><tr><th scope="col">What happens</th><th scope="col">Result</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">You close the tab being recorded</th><td>The recording is finished and saved as a file.</td></tr>
+              <tr><th scope="row">The browser is closed or crashes</th><td>Next time it opens, the written part is saved to Downloads. The time in between is gone.</td></tr>
+              <tr><th scope="row">The web page crashes</th><td>Keep the tab and reload it. Recording continues into the same file, with silence until the reload.</td></tr>
+              <tr><th scope="row">The power goes out</th><td>The written part is recovered when you reopen the browser. The last few seconds may be missing. I don't promise zero loss.</td></tr>
+              <tr><th scope="row">The disk briefly refuses writes</th><td>Recording continues in memory and is written later. It stops, with a notification, only past a backlog of about 256 MB.</td></tr>
+              <tr><th scope="row">Sleep, hibernate, shutdown, or a closed lid that sleeps the computer</th><td><strong>Nothing is recorded</strong>. Shiyin can only prevent idle sleep.</td></tr>
+              <tr><th scope="row">You remove the extension or clear its data</th><td><strong>Backups inside the browser are deleted</strong>. Files already in Downloads stay.</td></tr>
+            </tbody>
+          </table>
+          <h3>What it can't do</h3>
+          <ul class="ticks">
+            <li>Browser settings pages, extension pages and extension stores can't be recorded.</li>
+            <li>It records everything the tab plays, including notification sounds.</li>
+            <li>No transcription. Give the M4A to any tool you like.</li>
+          </ul>
+          <p class="note">Browser backups are removed 7 days after a successful save, only if the file is confirmed to be where it was. Unsaved, moved or renamed recordings keep their backup. Get consent before recording other people.</p>
+        </div>
+      </section>
+
+      <section id="data" class="wrap split">
+        <h2>Where your data goes</h2>
+        <div>
+          <ol class="flow" aria-label="Everywhere the data goes, all on your computer">
+            <li><b>Tab audio</b><span>plus your microphone, if you turn it on</span></li>
+            <li><b>Backup in the browser</b><span>written as you record</span></li>
+            <li><b>Downloads folder</b><span>an M4A file in <code>拾音/</code></span></li>
+          </ol>
+          <p>There is no account and no server. The code contains no network requests and no analytics. The extension does not control two things. The browser checks Microsoft for updates to store installs. If your Downloads folder syncs to a cloud drive, that software uploads the files. See the <a href="https://github.com/Schemingboy/galax-recorder/blob/main/docs/PRIVACY.md">privacy policy</a>, in Chinese.</p>
+
+          <h3>The three warnings at install time</h3>
+          <p>On 25 December 2026 I queried Edge 159 through its own API. The store package's permission list maps to three warnings, translated here from the Chinese UI:</p>
+          <ul class="ticks">
+            <li>"Read and change all your data on all websites" comes from <code>tabCapture</code>, the permission for capturing tab audio. The manifest declares no site access and no content scripts. The browser gives temporary access to the current tab only when you click the icon.</li>
+            <li>"Manage your downloads" is used to save the recording and confirm it was saved.</li>
+            <li>"Display notifications" is used only when a recording stops unexpectedly or repeatedly fails to save.</li>
+          </ul>
+
+          <h3 id="permissions">All 9 permissions in the store version</h3>
+          <div class="perms">
+            <details><summary><code>activeTab</code><span>Temporary access to the tab where you click the icon</span></summary><p>Without it, there is no grant to capture the tab. <a href="https://github.com/Schemingboy/galax-recorder/blob/v2.7.0/extension/background.js#L236-L237">Code</a></p></details>
+            <details><summary><code>tabCapture</code><span>Capture the audio a tab plays</span></summary><p>Without it, nothing can be recorded. <a href="https://github.com/Schemingboy/galax-recorder/blob/v2.7.0/extension/background.js#L237">Code</a></p></details>
+            <details><summary><code>tabs</code><span>Read a tab's address, title and mute state</span></summary><p>Used to check whether the page can be recorded, name the file, and restore muting only if it is still the same site. <a href="https://github.com/Schemingboy/galax-recorder/blob/v2.7.0/extension/background.js#L208-L220">Code</a></p></details>
+            <details><summary><code>offscreen</code><span>Keep recording in an invisible background page</span></summary><p>Without it, the recording has nowhere to run once the panel closes. <a href="https://github.com/Schemingboy/galax-recorder/blob/v2.7.0/extension/background.js#L70-L83">Code</a></p></details>
+            <details><summary><code>storage</code><span>Remember your settings</span></summary><p>Microphone, local playback, silence timeout, download subfolder. <a href="https://github.com/Schemingboy/galax-recorder/blob/v2.7.0/extension/background.js#L36-L58">Code</a></p></details>
+            <details><summary><code>unlimitedStorage</code><span>No storage quota on long backups</span></summary><p>Without it, a multi-hour session could hit the quota, and the browser could delete backups. <a href="https://github.com/Schemingboy/galax-recorder/blob/v2.7.0/extension/store.js">Code</a></p></details>
+            <details><summary><code>downloads</code><span>Save files, confirm them, open the folder</span></summary><p>Without it, recordings could not leave the browser. <a href="https://github.com/Schemingboy/galax-recorder/blob/v2.7.0/extension/background.js#L528-L533">Code</a></p></details>
+            <details><summary><code>power</code><span>Prevent idle sleep while recording or waiting</span></summary><p>Without it, an idle computer may sleep mid-recording. <a href="https://github.com/Schemingboy/galax-recorder/blob/v2.7.0/extension/background.js#L204-L206">Code</a></p></details>
+            <details><summary><code>notifications</code><span>Tell you when recording or saving fails</span></summary><p>Without it, you might not notice for a long time. <a href="https://github.com/Schemingboy/galax-recorder/blob/v2.7.0/extension/background.js#L107-L123">Code</a></p></details>
+          </div>
+          <p class="note">Permissions are granted together and can't be switched off one by one. The "without it" notes describe what the code uses each for. The GitHub source and ZIP have one more, <code>scripting</code>, used only to unregister a page script left by v1, in <a href="https://github.com/Schemingboy/galax-recorder/blob/v2.7.0/extension/background.js#L842-L843">two lines</a>. I removed it from the store submission. The microphone is not on the list because the browser asks you separately.</p>
+        </div>
+      </section>
+
+      <section id="verify" class="wrap split">
+        <h2>Check it yourself</h2>
+        <div class="steps">
+          <article>
+            <h3>Watch for network traffic</h3>
+            <ol>
+              <li>Open <code>edge://extensions</code> and turn on Developer mode.</li>
+              <li>On the Shiyin card, under "Inspect views", open the service worker. While recording, <code>offscreen.html</code> appears there too. That page does the recording.</li>
+              <li>Open the Network panel, record something and stop. No request to any outside site should appear.</li>
+              <li>To make sure the panel is live, type <code>fetch('https://example.com',{mode:'no-cors'})</code> in the Console. A row should appear in Network at once.</li>
+            </ol>
+            <p class="note">I followed these steps in Edge 159 with the Chinese UI, so English labels may differ. On 25 December 2026 I also ran a script that monitored the store package while it recorded and saved. Every request pointed at the extension's own files.</p>
+          </article>
+          <article>
+            <h3>Check the package is untouched</h3>
+            <p>In PowerShell, inside your download folder, compute the SHA-256 and compare:</p>
+            <pre><code>Get-FileHash .\shiyin-v2.7.0.zip</code></pre>
+            <dl class="hashes">
+              <dt><a href="https://github.com/Schemingboy/galax-recorder/releases/tag/v2.7.0">GitHub ZIP v2.7.0</a></dt>
+              <dd><code>131ddab85299efe1c466a65202051b14946d68be00764d77c25ac8a47b9af756</code></dd>
+              <dt><a href="https://edge.microsoft.com/extensionwebstorebase/v1/crx?response=redirect&amp;x=id%3Dhaelkocjkbkemjaaibceidkmmiackfcp%26installsource%3Dondemand%26uc">Edge store crx v2.7.0</a></dt>
+              <dd><code>aead5e544cee87caf0b74a87389264774442b79b21195b53bb8d6c6755a645b1</code></dd>
+            </dl>
+            <p>The offline package from Crx搜搜 should match the store hash. It did on 25 December 2026. Hashes change with each release.</p>
+          </article>
+          <article>
+            <h3>Read the source</h3>
+            <p>All code is <a href="https://github.com/Schemingboy/galax-recorder/tree/v2.7.0/extension">public on GitHub</a>, MIT licensed and unminified. After unzipping, this search for common networking calls should return nothing:</p>
+            <pre><code>Select-String -Path .\extension\*.js -Pattern 'fetch\(|XMLHttpRequest|WebSocket|sendBeacon'</code></pre>
+          </article>
+          <article>
+            <h3>How the store build differs</h3>
+            <p>Unpack both with <code>tar -xf file</code> and compare the code files. Two differ. <code>manifest.json</code> drops <code>scripting</code> and gains Microsoft's <code>update_url</code>. <code>background.js</code> drops the two lines using that permission. The store package also carries Microsoft's signature folder and the license, and omits two readme files.</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="updates" class="wrap split">
+        <h2>Updates and fixed bugs</h2>
+        <div>
+          <!-- build:latest -->
+          <p class="note">Latest three releases</p>
+          <article class="release">
+            <h3><a href="changelog.html#v2.7.0">v2.7.0</a><time datetime="2026-12-23">2026-12-23</time></h3>
+            <p>You can now see each session as moonlight on the sea, and the interface is available in English.</p>
+          </article>
+          <article class="release">
+            <h3><a href="changelog.html#v2.6.3">v2.6.3</a><time datetime="2026-12-21">2026-12-21</time></h3>
+            <p>Switches no longer flicker, and the time wheels move more smoothly.</p>
+          </article>
+          <article class="release">
+            <h3><a href="changelog.html#v2.6.2">v2.6.2</a><time datetime="2026-12-20">2026-12-20</time></h3>
+            <p>The toolbar popup is readable again.</p>
+          </article>
+          <p><a href="changelog.html">Read the changelog</a></p>
+          <h3>Bugs that happened, and the release that fixed them</h3>
+          <ul class="faults">
+            <li><b>v2.7.0</b><span>An occasional connection message right after the browser started no longer appears.</span></li>
+            <li><b>v2.6.3</b><span>Toggling Microphone or Monitor made other controls flash grey and switches jump back to their old value.</span></li>
+            <li><b>v2.6.2</b><span>Opening Shiyin from the toolbar could produce a very narrow popup with vertical text and switches pushed off the edge.</span></li>
+            <li><b>v2.5.1</b><span>A temporary disk write failure stopped the recording.</span></li>
+            <li><b>v2.5.1</b><span>A single encoder error stopped the recording.</span></li>
+            <li><b>v2.5.1</b><span>A full temporary file area meant the recording could not be saved.</span></li>
+          </ul>
+          <details>
+            <summary>Show 1 older</summary>
+            <ul class="faults">
+            <li><b>v2.5.1</b><span>When the encoder could not restart, recording stopped without telling you.</span></li>
+            </ul>
+          </details>
+          <!-- /build:latest -->
+        </div>
+      </section>
+
+      <section id="help" class="wrap split">
+        <h2>If something goes wrong</h2>
+        <div>
+          <p>Open a <a href="https://github.com/Schemingboy/galax-recorder/issues">GitHub issue</a>. You need a GitHub account. Include your browser and version, Shiyin's version, the kind of site, and what happened. Issues are public, so leave out recordings, private links and device IDs.</p>
+          <p>This is a personal project with no support desk and no promised response time. Public releases started on 4 December 2026. The <a href="changelog.html">changelog</a> lists what each one changed and fixed.</p>
+        </div>
+      </section>
+
+      <section id="remove" class="wrap split">
+        <h2>Uninstall and clean up</h2>
+        <div>
+          <ol class="ticks">
+            <li>Save any recordings you still want as files.</li>
+            <li>Remove Shiyin on the browser's extensions page. Its settings and in-browser backups go with it.</li>
+            <li>Saved files are not deleted. Remove them from <code>拾音/</code> or <code>dukang/</code> in Downloads.</li>
+            <li>Clear the browser's download history separately, and any copy a cloud sync made.</li>
+          </ol>
+          <h3>Installing from the ZIP</h3>
+          <p>Unzip to a folder you will keep, turn on Developer mode, choose "Load unpacked" and select the <code>extension</code> folder containing <code>manifest.json</code>. To update, stop recording, overwrite the same folder and reload the extension. A different folder, or switching to the store version, gives you an empty library.</p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="wrap">
+      <p>Shiyin by <a href="https://zgragon.pages.dev/">Gragon</a>, blog in Chinese · <a href="https://github.com/Schemingboy/galax-recorder">Source</a> · <a href="https://github.com/Schemingboy/galax-recorder/blob/main/LICENSE">MIT license</a> · <a href="changelog.html">Changelog</a></p>
+      <p class="note">This page loads no external fonts, scripts or analytics.</p>
+    </footer>
+  </body>
+</html>

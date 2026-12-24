@@ -1,0 +1,80 @@
+<!doctype html>
+<!-- 由 scripts/build-site.mjs 从 site/changelog.en.md 生成，不要手改。 -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Changelog · Shiyin</title>
+    <meta name="color-scheme" content="light dark" />
+    <meta property="og:title" content="Changelog · Shiyin" />
+    <meta property="og:image" content="https://schemingboy.github.io/galax-recorder/assets/og-en.jpg" />
+    <link rel="icon" href="../assets/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../assets/site.css" />
+  </head>
+  <body>
+    <nav class="page-top wrap log">
+      <a class="brand" href="./index.html"><img src="../assets/icon.svg" alt="" width="28" height="28" />Shiyin</a>
+      <span><a href="./index.html">Product page</a> · <a href="../changelog.html">中文</a></span>
+    </nav>
+    <main class="wrap log">
+      <h1>Changelog</h1>
+      <p>Recent versions only. The <a href="https://github.com/Schemingboy/galax-recorder/blob/main/CHANGELOG.md">Chinese changelog</a> is complete, including the early versions that were never released publicly.</p>
+      <h2 id="v2.7.0">v2.7.0<time datetime="2026-12-23">2026-12-23</time></h2>
+      <p>You can now see each session as moonlight on the sea, and the interface is available in English.</p>
+      <h3>New</h3>
+      <ul class="ticks">
+        <li>The panel shows a moonlit sea while recording. The louder the audio, the wider the light. If your graphics card can't draw it, level meters are shown instead.</li>
+        <li>After you stop, the panel shows &quot;Saved&quot; with a button to open the folder.</li>
+        <li>You can play recordings from the library. Search appears once you have four.</li>
+        <li>The interface is available in English and follows your browser language.</li>
+      </ul>
+      <h3>Changed</h3>
+      <ul class="ticks">
+        <li>The library shows one row per recording. It collapses entries whose files you deleted or moved, and you can remove them after a confirmation.</li>
+        <li>New installs save to <code>Downloads/拾音/</code>. Existing installs keep <code>dukang/</code>.</li>
+      </ul>
+      <h3>Fixed</h3>
+      <ul class="ticks">
+        <li>An occasional connection message right after the browser started no longer appears.</li>
+      </ul>
+      <h3>Where to get it</h3>
+      <ul class="ticks">
+        <li>Shiyin was published on Edge Add-ons in December 2026. The store build drops the <code>scripting</code> permission, which was only used to clean up after v1.</li>
+        <li>Chrome users can install the same store package from Crx搜搜, a third-party site at crxsoso.com. Shiyin is not on the Chrome Web Store.</li>
+      </ul>
+      <h3>Before you update</h3>
+      <ul class="ticks">
+        <li>If you installed from the ZIP, save all recordings as files before switching to the store version. The two don't share a library, and removing the old one deletes its local backups.</li>
+      </ul>
+      <h2 id="v2.6.3">v2.6.3<time datetime="2026-12-21">2026-12-21</time></h2>
+      <p>Switches no longer flicker, and the time wheels move more smoothly.</p>
+      <h3>Fixed</h3>
+      <ul class="ticks">
+        <li>Toggling Microphone or Monitor made other controls flash grey and switches jump back to their old value.</li>
+      </ul>
+      <h2 id="v2.6.2">v2.6.2<time datetime="2026-12-20">2026-12-20</time></h2>
+      <p>The toolbar popup is readable again.</p>
+      <h3>Fixed</h3>
+      <ul class="ticks">
+        <li>Opening Shiyin from the toolbar could produce a very narrow popup with vertical text and switches pushed off the edge.</li>
+      </ul>
+      <h2 id="v2.5.1">v2.5.1<time datetime="2026-12-12">2026-12-12</time></h2>
+      <p>Long recordings survive small disk or encoder errors, and you get a notification if one really stops.</p>
+      <h3>New</h3>
+      <ul class="ticks">
+        <li>You get a system notification when a recording stops unexpectedly. Click it to resume. This adds the Notifications permission.</li>
+        <li>Backups are removed automatically 7 days after saving, only if the saved file is still where it was.</li>
+      </ul>
+      <h3>Fixed</h3>
+      <ul class="ticks">
+        <li>A temporary disk write failure stopped the recording.</li>
+        <li>A single encoder error stopped the recording.</li>
+        <li>A full temporary file area meant the recording could not be saved.</li>
+        <li>When the encoder could not restart, recording stopped without telling you.</li>
+      </ul>
+    </main>
+    <footer class="wrap log">
+      <p>Shiyin by <a href="https://zgragon.pages.dev/">Gragon</a> · <a href="https://github.com/Schemingboy/galax-recorder/releases">GitHub Releases</a></p>
+    </footer>
+  </body>
+</html>
