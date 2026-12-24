@@ -4,6 +4,10 @@
 
 适用于 Chrome、Edge 等 Chromium 内核浏览器（116 及以上），Windows / macOS 通用，零运行时依赖。
 
+**[在 Edge 商店安装](https://microsoftedge.microsoft.com/addons/detail/haelkocjkbkemjaaibceidkmmiackfcp)** · [Chrome 从 Crx搜搜安装](https://www.crxsoso.com/addon/detail/haelkocjkbkemjaaibceidkmmiackfcp) · [下载安装包](https://github.com/Schemingboy/galax-recorder/releases)
+
+*Shiyin is a free, open-source tab audio recorder with an English interface: [get it for Edge](https://microsoftedge.microsoft.com/addons/detail/haelkocjkbkemjaaibceidkmmiackfcp).*
+
 <p align="center">
   <img src="docs/screenshots/recording.png" width="340" alt="录制时的面板：上半截是海上的月光，下面是时长和网页、麦克风两路音量" />
   <img src="docs/screenshots/schedule.png" width="340" alt="用时分滚轮预约 22:00 开始录制" />
@@ -43,10 +47,22 @@
 
 ## 安装与更新
 
+### Edge：从商店安装（推荐）
+
+打开 [Edge 商店的「拾音」页面](https://microsoftedge.microsoft.com/addons/detail/haelkocjkbkemjaaibceidkmmiackfcp)，点「获取」，以后由浏览器自动更新。
+
+以前用安装包装过的，换成商店版之前先把录音都保存成文件：两个版本的录音库不相通，卸载旧版会一并删掉它的本地备份。
+
+### Chrome：从 Crx搜搜安装
+
+拾音没有上架 Chrome 商店。打开 [Crx搜搜的「拾音」页面](https://www.crxsoso.com/addon/detail/haelkocjkbkemjaaibceidkmmiackfcp)，点「安装到浏览器」，再按页面上的「如何安装扩展」操作。Crx搜搜是第三方网站，提供的是 Edge 商店的同一个包，不由本项目维护；装不上就用下面的安装包。
+
+### 其他浏览器，或手动安装：用安装包
+
 1. 到 [Releases](https://github.com/Schemingboy/galax-recorder/releases) 下载最新安装包并解压到固定目录（或直接加载本仓库的 `extension/` 目录）。
 2. 打开浏览器扩展管理页 → 开启「开发者模式」→「加载已解压的扩展程序」→ 选中包含 `manifest.json` 的目录。
 
-**更新注意**：先停止录音，把新版文件覆盖到原目录，再到扩展管理页点刷新。不要换目录重新加载，否则扩展身份变更，新扩展看不到旧备份。
+**安装包的更新注意**：先停止录音，把新版文件覆盖到原目录，再到扩展管理页点刷新。不要换目录重新加载，否则扩展身份变更，新扩展看不到旧备份。
 
 ## 录好的文件
 
