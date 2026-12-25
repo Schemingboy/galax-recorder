@@ -1,0 +1,60 @@
+name: Bug report
+description: Something does not work as expected / 有地方坏了
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. One problem per issue, please. 一个 Issue 只报一个问题。
+        Recordings stay on your computer; do not attach audio unless you want to. 录音只在你电脑上，不需要附音频。
+  - type: input
+    id: version
+    attributes:
+      label: Shiyin version / 拾音版本
+      description: Extension page shows it, e.g. 2.7.0. 扩展管理页可见。
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version / 浏览器和版本
+      description: e.g. Edge 131, Chrome 131
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS / 系统
+      description: e.g. Windows 11, macOS 15
+    validations:
+      required: true
+  - type: input
+    id: site
+    attributes:
+      label: Website you were recording / 录的是哪个网站
+      description: Domain only is fine. 只写域名即可。
+    validations:
+      required: false
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 复现步骤
+      description: Start from a fresh open. 从刚打开开始写。
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs. actual / 期望和实际
+      placeholder: I expected … but saw …
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshot or recording / 截图或录屏
+      description: Drag files here. Please blur anything private. 拖进来即可，私人信息请先打码。

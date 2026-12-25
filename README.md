@@ -1,12 +1,17 @@
-# 拾音
+# 拾音 · Shiyin
 
-一个安静、可靠的 Chromium 网页录音扩展（MV3）。在任意普通网页上点一下，录下这个标签页发出的声音，可选混入你的麦克风；全程本地落盘、不上传、不注入网页，录完直接生成可拖动的 M4A。
+录下网页正在播放的声音，存成你自己电脑上的 M4A。网课、线上会议、读书会、直播都能录；中途误关网页，已经写进本机的部分会自动保存成文件。
 
-适用于 Chrome、Edge 等 Chromium 内核浏览器（116 及以上），Windows / macOS 通用，零运行时依赖。
-
-**[在 Edge 商店安装](https://microsoftedge.microsoft.com/addons/detail/haelkocjkbkemjaaibceidkmmiackfcp)** · [Chrome 从 Crx搜搜安装](https://www.crxsoso.com/addon/detail/haelkocjkbkemjaaibceidkmmiackfcp) · [下载安装包](https://github.com/Schemingboy/galax-recorder/releases)
+**[在 Edge 商店安装](https://microsoftedge.microsoft.com/addons/detail/haelkocjkbkemjaaibceidkmmiackfcp)** · [Chrome 从 Crx搜搜安装](https://www.crxsoso.com/addon/detail/haelkocjkbkemjaaibceidkmmiackfcp) · [下载安装包](https://github.com/Schemingboy/galax-recorder/releases) · [介绍页](https://schemingboy.github.io/galax-recorder/)
 
 *Shiyin is a free, open-source tab audio recorder with an English interface: [get it for Edge](https://microsoftedge.microsoft.com/addons/detail/haelkocjkbkemjaaibceidkmmiackfcp).*
+
+| 你关心的 | 答案 | 依据 |
+| --- | --- | --- |
+| 它做什么 | 点一下录下当前标签页的声音，可选混入麦克风；停止后得到进度条能拖的 M4A，约 60 MB/小时 | [功能清单](docs/FEATURES.md) |
+| 会不会丢 | 每 5 秒写进本机数据库一次；误关、崩溃后重开浏览器，已写入的部分自动保存成文件 | [架构说明](docs/ARCHITECTURE.md) |
+| 会不会传走 | 不会。没有 host 权限、不往网页注入脚本，代码里没有任何网络上传 | [隐私政策](docs/PRIVACY.md) · [`manifest.json`](extension/manifest.json) |
+| 靠不靠谱 | 已上架 Edge 商店；每次提交在 CI 跑格式检查和 `npm test`；每一版修了什么都写在更新记录里 | [检查流程](.github/workflows/check.yml) · [`tests/`](tests) · [更新记录](CHANGELOG.md) |
 
 <p align="center">
   <img src="docs/screenshots/recording.png" width="340" alt="录制时的面板：上半截是海上的月光，下面是时长和网页、麦克风两路音量" />
@@ -25,7 +30,7 @@
 
 </details>
 
----
+适用于 Chrome、Edge 等 Chromium 内核浏览器（116 及以上），Windows / macOS 通用，零运行时依赖。
 
 ## 为什么做它
 
@@ -42,8 +47,6 @@
 - **无声停止**：打开后用滚筒选 5～30 分钟。本场第一次听到声音后才开始计时，网页与麦克风两路都持续安静满所选时长即自动停止并保存，避免会后忘停。
 - **小故障不停录**：磁盘一时写不进去、编码器出错都会自己接着录；真停了会弹系统通知，点一下就能继续。保存失败也会自动再试。
 - **断电/误关可找回**：录音中误关浏览器、崩溃或录音进程被回收，重开浏览器后会自动把已存好的部分保存到下载文件夹；网页卡死崩溃时刷新该标签页，录音会继续写进同一个文件。
-
-[使用说明](extension/INSTALL.md) · [隐私政策](docs/PRIVACY.md)
 
 ## 安装与更新
 
@@ -71,8 +74,6 @@
 - **格式**：AAC 编码的 M4A（128 kbps，约 60 MB/小时），Windows 与 macOS 双击即播、进度条可拖动，可直接上传给任意转写工具。
 - **回退**：极老的浏览器不支持 AAC 录音时自动退回 WebM/Opus（192 kbps）；需要 MP3 可用 [VLC](https://www.videolan.org/vlc/) 或 `ffmpeg -i 录音.m4a 录音.mp3` 转换。
 
----
-
 ## 工程设计与取舍
 
 ```text
@@ -90,7 +91,7 @@ Service Worker：chrome.downloads 下载 → 核对终态与字节
 几个刻意的工程边界：
 
 - **零网页注入、零主机权限**：不使用 content scripts 或页面 AudioContext 钩子，只靠用户点击触发的 `activeTab` + `tabCapture`，不会破坏页面自身音频逻辑，也不静默自动开录。
-- **录制与交付解耦，绝不二次转码**：录制期按 5 秒写入 AAC 分片 MP4（fMP4），随时断电都能按已提交前缀恢复；停止后由自研纯 JS 封装器 `extension/mp4.js` 仅重排 `ftyp + mdat + moov`（8 MB 滑动窗口扫描），补齐总时长与索引，音质零损。实测 5 小时录音（3,640 片、295 MB）保存约 9 秒。
+- **录制与交付解耦，绝不二次转码**：录制期按 5 秒写入 AAC 分片 MP4（fMP4），随时断电都能按已提交前缀恢复；停止后由自研纯 JS 封装器 `extension/mp4.js` 仅重排 `ftyp + mdat + moov`（8 MB 滑动窗口扫描），补齐总时长与索引，音质零损。保存时只重排封装、不碰音频数据，所以不损音质。
 - **先核验、后清理**：Downloads API 的 `exists` 是异步缓存，不足以作为删除依据。备份在存好后留 7 天，期满时连续核对 45 秒，录音文件一直在原处才自动清理；移走或改名的一直留着。想提前「清理备份」，必须先选中硬盘上的录音文件做逐块 SHA-256 校验，通过后再二次确认。
 - **为什么不内置转文字**：转文字要么把本地录音上传第三方并管 Key 与计费，要么拉取数百 MB 本地模型拖慢浏览器，都违背“安静可靠的本地录音机”定位。输出标准 M4A 后，用户可自由交给顺手的转写工具。
 
@@ -100,12 +101,6 @@ Service Worker：chrome.downloads 下载 → 核对终态与字节
 - 恢复范围是崩溃/断电前**已成功提交到本地数据库的分片**，不承诺极端断电零丢失。
 - 录制与等待预约期间会请求系统防闲置睡眠（`chrome.power`），但无法阻止手动睡眠、休眠、关机或合盖触发的系统睡眠。
 - 卸载扩展或清除浏览器站点数据会一并删除本地备份；录别人声音前请先征得同意。
-
----
-
-## 一键打包
-
-有仓库写入权限的维护者可打开 [拾音 · 检查与打包 ZIP](https://github.com/Schemingboy/galax-recorder/actions/workflows/check.yml)，点 **Run workflow**，选 `main` 并运行。检查通过后，在本次运行页的 **Artifacts** 下载 `shiyin-v版本号.zip`。Windows 和 macOS 共用这个包，解压一次即可按上面的步骤加载。
 
 ## 本地开发与验证
 
@@ -117,8 +112,7 @@ npm run format:check
 .\scripts\verify-structure.ps1
 ```
 
-更多文档：
-- [架构说明](docs/ARCHITECTURE.md) · [功能清单](docs/FEATURES.md) · [开发与维护](docs/MAINTAINING.md) · [更新记录](CHANGELOG.md)
+更多文档：[使用说明](extension/INSTALL.md) · [架构说明](docs/ARCHITECTURE.md) · [功能清单](docs/FEATURES.md) · [开发与维护（含一键打包）](docs/MAINTAINING.md) · [更新记录](CHANGELOG.md)
 
 `main` 分支可能领先于最新打包版本，普通用户请以 [Releases](https://github.com/Schemingboy/galax-recorder/releases) 为准。  
 采用 [MIT 许可证](LICENSE)。
